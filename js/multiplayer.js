@@ -22,6 +22,11 @@
       this.heartbeatTimer = null;
       this.openRooms = new Map(); // roomId -> { roomId, hostName, maxPlayers, players, status, updatedAt }
       this.processedMsgIds = new Set();
+      this.outActionSeq = 0;
+      this.roomSyncVersion = 0;
+      this.lastRoomSyncVersion = 0;
+      this.peerExpectedSeq = new Map(); // senderId -> next expected seq
+      this.peerReorderBuffer = new Map(); // senderId -> Map(seq -> msg)
       
       this.onOpenRoomsChanged = null;
       this.onRoomStateChanged = null;
@@ -76,9 +81,9 @@
           // Subscribe to public lobby announcements
           this.mqttClient.subscribe('k2g/v1/lobby/discovery', { qos: 0 });
           
-          // If already in a room, resubscribe
+          // If already in a room, resubscribe with QoS 1 for reliable game actions
           if (this.currentRoomId) {
-            this.mqttClient.subscribe(`k2g/v1/room/${this.currentRoomId}`, { qos: 0 });
+            this.mqttClient.subscribe(`k2g/v1/room/${this.currentRoomId}`, { qos: 1 });
           }
 
           // Request discovery ping
@@ -192,6 +197,11 @@
       const roomId = this.generateGameId();
       this.currentRoomId = roomId;
       this.isHost = true;
+      this.outActionSeq = 0;
+      this.roomSyncVersion = 0;
+      this.lastRoomSyncVersion = 0;
+      this.peerExpectedSeq.clear();
+      this.peerReorderBuffer.clear();
 
       this.localPlayer = {
         clientId: this.clientId,
@@ -229,6 +239,11 @@
       const cleanedId = roomId.trim().toUpperCase();
       this.currentRoomId = cleanedId;
       this.isHost = false;
+      this.outActionSeq = 0;
+      this.roomSyncVersion = 0;
+      this.lastRoomSyncVersion = 0;
+      this.peerExpectedSeq.clear();
+      this.peerReorderBuffer.clear();
 
       this.localPlayer = {
         clientId: this.clientId,
@@ -295,7 +310,7 @@
 
     initRoomNetworking(roomId) {
       if (this.mqttClient && this.mqttClient.connected) {
-        this.mqttClient.subscribe(`k2g/v1/room/${roomId}`, { qos: 0 });
+        this.mqttClient.subscribe(`k2g/v1/room/${roomId}`, { qos: 1 });
       }
 
       if (typeof BroadcastChannel !== 'undefined') {
@@ -349,9 +364,11 @@
 
     broadcastRoomSync() {
       if (!this.isHost || !this.roomState) return;
+      this.roomSyncVersion++;
       const syncMsg = {
         type: 'ROOM_SYNC',
         roomState: this.roomState,
+        syncVersion: this.roomSyncVersion,
         msgId: this.generateMsgId(),
         time: Date.now()
       };
@@ -373,11 +390,13 @@
 
     sendGameAction(actionType, actionData) {
       if (!this.currentRoomId) return;
+      this.outActionSeq++;
       const msg = {
         type: 'GAME_ACTION',
         actionType: actionType,
         actionData: actionData,
         senderId: this.clientId,
+        seq: this.outActionSeq,
         msgId: this.generateMsgId(),
         time: Date.now()
       };
@@ -387,7 +406,7 @@
     sendToRoom(msg) {
       const str = JSON.stringify(msg);
       if (this.mqttClient && this.mqttClient.connected && this.currentRoomId) {
-        this.mqttClient.publish(`k2g/v1/room/${this.currentRoomId}`, str);
+        this.mqttClient.publish(`k2g/v1/room/${this.currentRoomId}`, str, { qos: 1 });
       }
       if (this.localRoomChannel) {
         this.localRoomChannel.postMessage(msg);
@@ -436,6 +455,10 @@
 
         case 'ROOM_SYNC': {
           if (!this.isHost && msg.roomState) {
+            if (typeof msg.syncVersion === 'number') {
+              if (msg.syncVersion < this.lastRoomSyncVersion) break;
+              this.lastRoomSyncVersion = msg.syncVersion;
+            }
             this.roomState = msg.roomState;
             if (this.onRoomStateChanged) this.onRoomStateChanged(this.roomState);
           }
@@ -467,9 +490,53 @@
         }
 
         case 'GAME_ACTION': {
-          // If action originated from other player, fire callback
+          // If action originated from other player, deliver in strict per-sender causal sequence
           if (this.onGameActionReceived && msg.senderId !== this.clientId) {
-            this.onGameActionReceived(msg.actionType, msg.actionData);
+            if (typeof msg.seq !== 'number') {
+              this.onGameActionReceived(msg.actionType, msg.actionData);
+              break;
+            }
+            const sender = msg.senderId;
+            if (msg.actionType === 'START_GAME') {
+              // START_GAME anchors sequence tracking for a new match from Host
+              this.peerExpectedSeq.set(sender, msg.seq + 1);
+              this.onGameActionReceived(msg.actionType, msg.actionData);
+              const buf = this.peerReorderBuffer.get(sender);
+              if (buf) {
+                while (buf.has(this.peerExpectedSeq.get(sender))) {
+                  const nextSeq = this.peerExpectedSeq.get(sender);
+                  const nextMsg = buf.get(nextSeq);
+                  buf.delete(nextSeq);
+                  this.peerExpectedSeq.set(sender, nextSeq + 1);
+                  this.onGameActionReceived(nextMsg.actionType, nextMsg.actionData);
+                }
+              }
+              break;
+            }
+
+            if (!this.peerExpectedSeq.has(sender)) {
+              this.peerExpectedSeq.set(sender, 1);
+            }
+            const expected = this.peerExpectedSeq.get(sender);
+            if (msg.seq === expected) {
+              this.peerExpectedSeq.set(sender, expected + 1);
+              this.onGameActionReceived(msg.actionType, msg.actionData);
+              const buf = this.peerReorderBuffer.get(sender);
+              if (buf) {
+                while (buf.has(this.peerExpectedSeq.get(sender))) {
+                  const nextSeq = this.peerExpectedSeq.get(sender);
+                  const nextMsg = buf.get(nextSeq);
+                  buf.delete(nextSeq);
+                  this.peerExpectedSeq.set(sender, nextSeq + 1);
+                  this.onGameActionReceived(nextMsg.actionType, nextMsg.actionData);
+                }
+              }
+            } else if (msg.seq > expected) {
+              if (!this.peerReorderBuffer.has(sender)) {
+                this.peerReorderBuffer.set(sender, new Map());
+              }
+              this.peerReorderBuffer.get(sender).set(msg.seq, msg);
+            }
           }
           break;
         }

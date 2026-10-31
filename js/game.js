@@ -709,6 +709,7 @@
       this.levelCount = 5;
       this.boardWidth = BOARD_CONFIG.width;
       this.boardHeight = BOARD_CONFIG.height;
+      this.rngState = ((Math.floor(Math.random() * 0x7fffffff) + 1) >>> 0);
 
       this.onLogCallback = null;
       this.onCardDrawPrompt = null;
@@ -716,6 +717,15 @@
 
       this.initGraph('medium');
       this.initDeck();
+    }
+
+    // Deterministic Mulberry32 PRNG so online multiplayer clients share identical deck order & round dice rolls
+    nextRandom() {
+      let t = (this.rngState += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      this.rngState = t >>> 0;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     }
 
     initGraph(mapDifficulty = 'medium') {
@@ -735,6 +745,7 @@
 
     initDeck() {
       this.deck = [];
+      this.discardPile = [];
       let uid = 1;
       ABILITY_CARDS_TEMPLATE.forEach((c) => {
         const copies = c.copies || 3;
@@ -747,7 +758,7 @@
 
     shuffleDeck() {
       for (let i = this.deck.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = Math.floor(this.nextRandom() * (i + 1));
         [this.deck[i], this.deck[j]] = [this.deck[j], this.deck[i]];
       }
     }
@@ -758,7 +769,11 @@
       }
     }
 
-    initGame(playerConfigs, customGraph = null, customPriority = null, mapDifficulty = 'medium') {
+    initGame(playerConfigs, customGraph = null, customPriority = null, mapDifficulty = 'medium', gameSeed = null) {
+      this.rngState = (gameSeed !== null && gameSeed !== undefined)
+        ? (gameSeed >>> 0)
+        : ((Math.floor(Math.random() * 0x7fffffff) + 1) >>> 0);
+
       if (customGraph && customGraph.nodes && customGraph.edges) {
         this.nodesMap.clear();
         this.generatedNodes = customGraph.nodes;
@@ -1040,6 +1055,49 @@
       discarded.forEach((c) => this.discardPile.push(c));
     }
 
+    // Synchronize a remote player's (or Host AI Bot's) 2-card draw & 1-card selection cleanly across deck & discardPile
+    applyRemoteCardDraft(playerIndex, cardToKeepInstanceId, drawnCardIds = null, isOpeningDraft = false) {
+      const p = this.players[playerIndex];
+      if (!p) return;
+
+      let drawnCards = [];
+      if (Array.isArray(drawnCardIds) && drawnCardIds.length > 0) {
+        if (this.deck.length < 2 && this.discardPile.length > 0) {
+          this.deck = this.deck.concat(this.discardPile);
+          this.discardPile = [];
+          this.shuffleDeck();
+        }
+        drawnCardIds.forEach((cid) => {
+          let idx = this.deck.findIndex((c) => c.instanceId === cid);
+          if (idx !== -1) {
+            drawnCards.push(this.deck.splice(idx, 1)[0]);
+          } else {
+            let dIdx = this.discardPile.findIndex((c) => c.instanceId === cid);
+            if (dIdx !== -1) {
+              drawnCards.push(this.discardPile.splice(dIdx, 1)[0]);
+            }
+          }
+        });
+      } else {
+        drawnCards = this.drawTwoCards();
+      }
+
+      // Fallback if kept card was not yet located in drawnCards
+      if (cardToKeepInstanceId && !drawnCards.some((c) => c.instanceId === cardToKeepInstanceId)) {
+        const deckIdx = this.deck.findIndex((c) => c.instanceId === cardToKeepInstanceId);
+        if (deckIdx !== -1) {
+          drawnCards.push(this.deck.splice(deckIdx, 1)[0]);
+        } else {
+          const discIdx = this.discardPile.findIndex((c) => c.instanceId === cardToKeepInstanceId);
+          if (discIdx !== -1) {
+            drawnCards.push(this.discardPile.splice(discIdx, 1)[0]);
+          }
+        }
+      }
+
+      this.keepCard(playerIndex, cardToKeepInstanceId, drawnCards, isOpeningDraft);
+    }
+
     // PLAY ABILITY CARD WITH USER-CHOSEN SELECTION PARAMETER
     playCardWithSelection(playerIndex, cardInstanceId, selectionParam = null) {
       const p = this.players[playerIndex];
@@ -1209,8 +1267,8 @@
 
       this.activePlayerIndex = this.priorityIndex;
 
-      // Roll 6-sided dice for traffic
-      this.diceRoll = overrideDiceRoll !== null ? overrideDiceRoll : (Math.floor(Math.random() * 6) + 1);
+      // Roll 6-sided dice for traffic (deterministic across online clients via nextRandom())
+      this.diceRoll = overrideDiceRoll !== null ? overrideDiceRoll : (Math.floor(this.nextRandom() * 6) + 1);
       const row = TRAFFIC_STATUS_ROWS.find((r) => r.roll === this.diceRoll) || TRAFFIC_STATUS_ROWS[0];
       this.trafficStatus = {
         red: row.medium === 'red' ? 'medium' : (row.heavy === 'red' ? 'heavy' : 'light'),
@@ -1265,7 +1323,7 @@
         p.score += p.money; // 1 currency = +1 pt
         if (!p.hasFinished) {
           const dist = this.calcDistance(p.currentNodeId, 'STOP');
-          const penalty = dist * 6; // 6 pts penalty per stop away
+          const penalty = dist * 5; // 5 pts penalty per stop away
           p.distanceToStop = dist;
           p.distancePenalty = penalty;
           p.score = Math.max(0, p.score - penalty);
@@ -1288,9 +1346,17 @@
       this.engine = engine;
     }
 
-    chooseAbilityAction(playerIndex) {
+    chooseAbilityAction(playerIndex, playCardExecutor = null) {
       const p = this.engine.players[playerIndex];
       if (!p || p.hand.length === 0) return false;
+
+      const execCard = (cardId, param = null) => {
+        if (playCardExecutor) {
+          playCardExecutor(playerIndex, cardId, param);
+        } else {
+          this.engine.playCardWithSelection(playerIndex, cardId, param);
+        }
+      };
 
       let acted = false;
 
@@ -1310,7 +1376,7 @@
         } else if (card.effectType === 'FREE_VEHICLE') {
           param = p.vehicleTokens.has('car') ? 'bike' : 'car';
         }
-        this.engine.playCardWithSelection(playerIndex, card.instanceId, param);
+        execCard(card.instanceId, param);
         acted = true;
         mandatoryCards = p.hand.filter((c) => c.type === 'Play Right Away' || c.type === 'Play At Once');
       }
@@ -1321,17 +1387,17 @@
       for (const card of [...p.hand]) {
         if (card.effectType === 'FREE_VEHICLE') {
           const chosenPermit = p.vehicleTokens.has('car') ? 'bike' : 'car';
-          this.engine.playCardWithSelection(playerIndex, card.instanceId, chosenPermit);
+          execCard(card.instanceId, chosenPermit);
           acted = true;
         } else if (card.effectType === 'ADD_CURRENCY_6') {
           if (p.money <= 8) {
-            this.engine.playCardWithSelection(playerIndex, card.instanceId);
+            execCard(card.instanceId);
             acted = true;
           }
         } else if (card.effectType === 'FREE_EXTRA_STEP') {
           // VIP Free Transit Pass: use when we want a free expensive ride or when low on cash
           if (p.money <= 6 || !p.freeNextRideBonus) {
-            this.engine.playCardWithSelection(playerIndex, card.instanceId);
+            execCard(card.instanceId);
             acted = true;
           }
         } else if (card.effectType === 'STEAL_FROM_OPPONENT') {
@@ -1340,21 +1406,21 @@
             .filter(({ pl, idx }) => idx !== playerIndex && !pl.hasFinished)
             .sort((a, b) => b.pl.score - a.pl.score);
           if (opps.length > 0) {
-            this.engine.playCardWithSelection(playerIndex, card.instanceId, opps[0].idx);
+            execCard(card.instanceId, opps[0].idx);
             acted = true;
           }
         } else if (card.effectType === 'BLOCK_ROAD_COLOR') {
           const lightCol = Object.keys(this.engine.trafficStatus).find((k) => this.engine.trafficStatus[k] === 'light') || 'green';
-          this.engine.playCardWithSelection(playerIndex, card.instanceId, lightCol);
+          execCard(card.instanceId, lightCol);
           acted = true;
         } else if (card.effectType === 'LIGHT_TRAFFIC_BUFF') {
           if (p.money >= 2 || p.freeNextRideBonus) {
-            this.engine.playCardWithSelection(playerIndex, card.instanceId);
+            execCard(card.instanceId);
             acted = true;
           }
         } else if (card.effectType === 'DOUBLE_POINTS') {
           if (p.money >= 3 || p.freeNextRideBonus) {
-            this.engine.playCardWithSelection(playerIndex, card.instanceId);
+            execCard(card.instanceId);
             acted = true;
           }
         }
@@ -1970,13 +2036,17 @@
       // Turn synchronization & 5-minute countdown timer state
       this.gameSessionId = 0;
       this.pendingTimeouts = new Set();
+      this.pendingAdvanceTimer = null;
+      this.pendingAdvanceFn = null;
+      this.pendingRemoteDrafts = new Map();
+      this.remoteDraftWaiters = new Map();
+      this.preStartActionQueue = [];
       this.isOpeningDraftActive = false;
       this.turnTimeLimitSec = 300; // 5 minutes (300 seconds) per human turn / card selection
       this.turnTimerInterval = null;
       this.turnTimerRemainingSec = 300;
       this.turnTimerMode = null; // 'MOVE' | 'CARD_DRAW' | null
       this.turnTimerPlayerIndex = null;
-      this.remotePendingCardDrawDone = null;
 
       this.initCallbacks();
       this.bindDOM();
@@ -1997,7 +2067,52 @@
     clearPendingTimeouts() {
       this.pendingTimeouts.forEach((id) => clearTimeout(id));
       this.pendingTimeouts.clear();
+      if (this.pendingAdvanceTimer) {
+        clearTimeout(this.pendingAdvanceTimer);
+        this.pendingAdvanceTimer = null;
+      }
+      this.pendingAdvanceFn = null;
+      this.pendingRemoteDrafts.clear();
+      this.remoteDraftWaiters.clear();
       this.stopTurnTimer();
+    }
+
+    flushPendingTurnAdvance() {
+      if (this.pendingAdvanceTimer) {
+        clearTimeout(this.pendingAdvanceTimer);
+        this.pendingAdvanceTimer = null;
+      }
+      if (this.pendingAdvanceFn) {
+        const fn = this.pendingAdvanceFn;
+        this.pendingAdvanceFn = null;
+        fn();
+      }
+    }
+
+    waitForRemoteDraft(playerIndex, isOpeningDraft, onResolved) {
+      const key = `${playerIndex}_${isOpeningDraft ? 'open' : 'turn'}`;
+      const queued = this.pendingRemoteDrafts.get(key);
+      if (queued && queued.length > 0) {
+        const payload = queued.shift();
+        if (queued.length === 0) this.pendingRemoteDrafts.delete(key);
+        onResolved(payload);
+        return;
+      }
+      this.remoteDraftWaiters.set(key, onResolved);
+    }
+
+    deliverRemoteDraft(actionData) {
+      const key = `${actionData.playerIndex}_${actionData.isOpeningDraft ? 'open' : 'turn'}`;
+      if (this.remoteDraftWaiters.has(key)) {
+        const waiter = this.remoteDraftWaiters.get(key);
+        this.remoteDraftWaiters.delete(key);
+        waiter(actionData);
+      } else {
+        if (!this.pendingRemoteDrafts.has(key)) {
+          this.pendingRemoteDrafts.set(key, []);
+        }
+        this.pendingRemoteDrafts.get(key).push(actionData);
+      }
     }
 
     formatTimerMMSS(totalSeconds) {
@@ -2008,9 +2123,10 @@
     }
 
     updateTimerBadges() {
-      const formatted = `⏱️ ${this.formatTimerMMSS(this.turnTimerRemainingSec)}`;
-      const isWarning = this.turnTimerRemainingSec <= 60 && this.turnTimerRemainingSec > 15;
-      const isDanger = this.turnTimerRemainingSec <= 15;
+      const displaySec = Math.min(this.turnTimeLimitSec, this.turnTimerRemainingSec);
+      const formatted = `⏱️ ${this.formatTimerMMSS(displaySec)}`;
+      const isWarning = displaySec <= 60 && displaySec > 15;
+      const isDanger = displaySec <= 15;
 
       const badgeIds = [
         'turnTimerBadge',
@@ -2030,7 +2146,7 @@
       });
     }
 
-    startTurnTimer(mode, playerIndex, onExpire) {
+    startTurnTimer(mode, playerIndex, onExpire, customLimitSec = null) {
       if (this.turnTimerInterval) {
         clearInterval(this.turnTimerInterval);
         this.turnTimerInterval = null;
@@ -2038,7 +2154,7 @@
 
       this.turnTimerMode = mode;
       this.turnTimerPlayerIndex = playerIndex;
-      this.turnTimerRemainingSec = this.turnTimeLimitSec;
+      this.turnTimerRemainingSec = customLimitSec !== null ? customLimitSec : this.turnTimeLimitSec;
       this.updateTimerBadges();
 
       const sessionAtStart = this.gameSessionId;
@@ -2471,19 +2587,21 @@
       const roomState = window.K2GMultiplayer.roomState;
       if (!roomState || roomState.players.length < 2) return;
 
+      this.isHost = true;
       const mapDiffSelect = document.getElementById('hostMapDifficultySelect');
       const mapDifficulty = mapDiffSelect ? mapDiffSelect.value : 'medium';
       const generatedMap = DynamicMapGenerator.generateMap(mapDifficulty);
       const configs = roomState.players.map((p, idx) => ({
         name: p.name,
         color: PLAYER_COLORS.find(c => c.hex.toLowerCase() === p.color.toLowerCase()) || PLAYER_COLORS[idx % PLAYER_COLORS.length],
-        isAi: p.isAi,
+        isAi: Boolean(p.isAi),
         clientId: p.clientId
       }));
 
       const priorityIndex = Math.floor(Math.random() * configs.length);
+      const gameSeed = ((Math.floor(Math.random() * 0x7fffffff) + 1) >>> 0);
 
-      // Broadcast start to room
+      // Broadcast start to room (includes shared gameSeed for identical deck & traffic dice rolls)
       window.K2GMultiplayer.sendGameAction('START_GAME', {
         players: configs,
         nodes: generatedMap.nodes,
@@ -2492,17 +2610,18 @@
         levelCount: generatedMap.levelCount,
         boardWidth: generatedMap.boardWidth,
         boardHeight: generatedMap.boardHeight,
-        priorityIndex: priorityIndex
+        priorityIndex: priorityIndex,
+        gameSeed: gameSeed
       });
 
       roomState.status = 'PLAYING';
       window.K2GMultiplayer.broadcastRoomSync();
       window.K2GMultiplayer.broadcastRoomHeartbeat();
 
-      this.startOnlineGameSession(configs, generatedMap, priorityIndex);
+      this.startOnlineGameSession(configs, generatedMap, priorityIndex, gameSeed);
     }
 
-    startOnlineGameSession(configs, graphData, priorityIndex) {
+    startOnlineGameSession(configs, graphData, priorityIndex, gameSeed = null) {
       this.gameSessionId++;
       this.clearPendingTimeouts();
       this.isOnlineGame = true;
@@ -2514,7 +2633,7 @@
       this.toggleModal('onlineLobbyModal', false);
       this.showHomeScreen(false);
 
-      this.engine.initGame(configs, graphData, priorityIndex, graphData?.difficulty || 'medium');
+      this.engine.initGame(configs, graphData, priorityIndex, graphData?.difficulty || 'medium', gameSeed);
       this.renderer.fitBoardToView();
       this.updateHUD();
 
@@ -2527,9 +2646,15 @@
     handleRemoteGameAction(actionType, actionData) {
       if (!actionData) return;
 
+      if (!this.gameInProgress && actionType !== 'START_GAME') {
+        this.preStartActionQueue.push({ actionType, actionData });
+        return;
+      }
+
       switch (actionType) {
         case 'START_GAME': {
           this.isHost = false;
+          const queuedBeforeStart = this.preStartActionQueue.splice(0);
           this.startOnlineGameSession(
             actionData.players,
             {
@@ -2540,42 +2665,59 @@
               boardWidth: actionData.boardWidth,
               boardHeight: actionData.boardHeight
             },
-            actionData.priorityIndex
+            actionData.priorityIndex,
+            actionData.gameSeed ?? null
           );
+          queuedBeforeStart.forEach((item) => {
+            this.handleRemoteGameAction(item.actionType, item.actionData);
+          });
           break;
         }
 
         case 'EXECUTE_MOVE': {
           if (actionData.move) {
-            this.executeMove(actionData.move, false);
+            if (typeof actionData.playerIndex === 'number' && this.engine.activePlayerIndex !== actionData.playerIndex) {
+              this.flushPendingTurnAdvance();
+            }
+            const targetPlayer = this.engine.players[actionData.playerIndex ?? this.engine.activePlayerIndex];
+            const isBotTurn = Boolean(targetPlayer && targetPlayer.isAi);
+            this.executeMove(actionData.move, isBotTurn, null, false, true, actionData.playerIndex);
           }
           break;
         }
 
         case 'PLAY_CARD': {
+          if (typeof actionData.playerIndex === 'number' && this.engine.activePlayerIndex !== actionData.playerIndex) {
+            this.flushPendingTurnAdvance();
+          }
           this.engine.playCardWithSelection(actionData.playerIndex, actionData.cardInstanceId, actionData.param);
           this.updateHUD();
           break;
         }
 
         case 'DRAFT_CARD': {
-          const p = this.engine.players[actionData.playerIndex];
-          if (p) {
-            this.engine.keepCard(actionData.playerIndex, actionData.cardId, p.hand.concat(this.engine.deck), Boolean(actionData.isOpeningDraft));
-            this.updateHUD();
+          this.deliverRemoteDraft(actionData);
+          break;
+        }
+
+        case 'PASS_TURN': {
+          if (typeof actionData.playerIndex === 'number' && this.engine.activePlayerIndex !== actionData.playerIndex) {
+            this.flushPendingTurnAdvance();
           }
-          if (this.remotePendingCardDrawDone) {
-            const doneFn = this.remotePendingCardDrawDone;
-            this.remotePendingCardDrawDone = null;
-            doneFn();
+          if (this.engine.activePlayerIndex === actionData.playerIndex) {
+            this.stopTurnTimer();
+            this.finishTurnAndAdvance(false);
           }
           break;
         }
 
         case 'NEXT_ROUND': {
-          this.engine.startNextRound(actionData.priorityIndex, actionData.diceRoll);
-          this.updateHUD();
-          this.startTurnCycle();
+          this.flushPendingTurnAdvance();
+          if (actionData.round && this.engine.round < actionData.round) {
+            this.engine.startNextRound(actionData.priorityIndex, actionData.diceRoll);
+            this.updateHUD();
+            this.startTurnCycle();
+          }
           break;
         }
       }
@@ -2748,8 +2890,11 @@
     runOpeningCardDraft(onComplete) {
       let pIdx = 0;
       this.isOpeningDraftActive = true;
+      const sessionAtStart = this.gameSessionId;
 
       const draftForNextPlayer = () => {
+        if (this.gameSessionId !== sessionAtStart) return;
+
         if (pIdx >= this.engine.players.length) {
           this.isOpeningDraftActive = false;
           this.stopTurnTimer();
@@ -2763,12 +2908,77 @@
         const player = this.engine.players[currentIndex];
         pIdx++;
 
-        // Draw 2 random ability cards from the deck
+        // Online Multiplayer: Remote human players & non-host AI bots are resolved via DRAFT_CARD sync
+        if (this.isOnlineGame) {
+          const isRemoteHuman = !player.isAi && currentIndex !== this.localPlayerIndex;
+          const isRemoteBot = player.isAi && !this.isHost;
+
+          if (isRemoteHuman || isRemoteBot) {
+            this.engine.awaitingCardSelection = true;
+            this.updateHUD();
+            const badge = document.getElementById('phaseBadge');
+            if (badge) {
+              badge.innerText = `🎁 Waiting for ${player.name} to draft starting card...`;
+              badge.className = 'phase-tag ability-phase';
+            }
+
+            if (isRemoteHuman && this.isHost) {
+              // Host fallback watchdog (+5s grace) in case remote guest disconnects during opening draft
+              this.startTurnTimer('CARD_DRAW', currentIndex, () => {}, this.turnTimeLimitSec + 5);
+              const watchdogId = this.registerTimeout(() => {
+                if (this.gameSessionId !== sessionAtStart || !this.isOpeningDraftActive) return;
+                if (this.remoteDraftWaiters.has(`${currentIndex}_open`)) {
+                  const fallbackCards = this.engine.drawTwoCards();
+                  if (fallbackCards.length > 0) {
+                    const rand = fallbackCards[Math.floor(Math.random() * fallbackCards.length)];
+                    this.engine.keepCard(currentIndex, rand.instanceId, fallbackCards, true);
+                    if (window.K2GMultiplayer) {
+                      window.K2GMultiplayer.sendGameAction('DRAFT_CARD', {
+                        playerIndex: currentIndex,
+                        cardId: rand.instanceId,
+                        drawnCardIds: fallbackCards.map((c) => c.instanceId),
+                        isOpeningDraft: true
+                      });
+                    }
+                    this.remoteDraftWaiters.delete(`${currentIndex}_open`);
+                    this.stopTurnTimer();
+                    this.engine.awaitingCardSelection = false;
+                    this.updateHUD();
+                    draftForNextPlayer();
+                  }
+                }
+              }, (this.turnTimeLimitSec + 5) * 1000);
+              void watchdogId;
+            } else if (isRemoteHuman) {
+              this.startTurnTimer('CARD_DRAW', currentIndex, null);
+            }
+
+            this.waitForRemoteDraft(currentIndex, true, (draftData) => {
+              if (this.gameSessionId !== sessionAtStart) return;
+              this.stopTurnTimer();
+              this.engine.applyRemoteCardDraft(currentIndex, draftData.cardId, draftData.drawnCardIds, true);
+              this.engine.awaitingCardSelection = false;
+              this.updateHUD();
+              draftForNextPlayer();
+            });
+            return;
+          }
+        }
+
+        // Draw 2 random ability cards from the synced deck
         const cardsDrawn = this.engine.drawTwoCards();
 
         if (player.isAi) {
           const keptId = this.ai.chooseCardToKeep(currentIndex, cardsDrawn);
           this.engine.keepCard(currentIndex, keptId, cardsDrawn, true);
+          if (this.isOnlineGame && this.isHost && window.K2GMultiplayer) {
+            window.K2GMultiplayer.sendGameAction('DRAFT_CARD', {
+              playerIndex: currentIndex,
+              cardId: keptId,
+              drawnCardIds: cardsDrawn.map((c) => c.instanceId),
+              isOpeningDraft: true
+            });
+          }
           draftForNextPlayer();
         } else {
           this.showCardDraw(currentIndex, cardsDrawn, true, () => {
@@ -2793,8 +3003,17 @@
       if (active.isAi) {
         this.stopTurnTimer();
         this.checkAITurn();
+      } else if (this.isOnlineGame && activeIdx !== this.localPlayerIndex) {
+        // Remote human player's turn: display synchronized 5:00 countdown; only Host acts as fallback watchdog (+4s grace)
+        if (this.isHost) {
+          this.startTurnTimer('MOVE', activeIdx, () => {
+            this.executeRandomTimeoutTurn(activeIdx);
+          }, this.turnTimeLimitSec + 4);
+        } else {
+          this.startTurnTimer('MOVE', activeIdx, null);
+        }
       } else {
-        // Human player's turn: everything pauses waiting for human input, with a 5-minute countdown timer
+        // Local human player's turn: everything pauses waiting for human input, with a 5-minute countdown timer
         this.startTurnTimer('MOVE', activeIdx, () => {
           this.executeRandomTimeoutTurn(activeIdx);
         });
@@ -2857,6 +3076,9 @@
         this.executeMove(randomMove, false, null, true);
       } else {
         this.engine.log(`⏰ 5:00 turn timer expired for ${active.name} (no valid moves available). Advancing turn.`, 'alert');
+        if (this.isOnlineGame && window.K2GMultiplayer) {
+          window.K2GMultiplayer.sendGameAction('PASS_TURN', { playerIndex });
+        }
         this.finishTurnAndAdvance(false);
       }
     }
@@ -2867,9 +3089,16 @@
         return;
       }
 
+      if (this.pendingAdvanceTimer) {
+        clearTimeout(this.pendingAdvanceTimer);
+        this.pendingAdvanceTimer = null;
+      }
+
       const sessionAtSchedule = this.gameSessionId;
       const advanceDelay = isAiMove ? 800 : 250;
-      this.registerTimeout(() => {
+      this.pendingAdvanceFn = () => {
+        this.pendingAdvanceTimer = null;
+        this.pendingAdvanceFn = null;
         if (this.gameSessionId !== sessionAtSchedule || this.engine.phase === 'GAME_OVER') return;
         if (this.isOpeningDraftActive || this.engine.awaitingCardSelection) return;
 
@@ -2877,7 +3106,8 @@
         this.updateHUD();
         this.startTurnCycle();
         if (onDone) onDone();
-      }, advanceDelay);
+      };
+      this.pendingAdvanceTimer = setTimeout(this.pendingAdvanceFn, advanceDelay);
     }
 
     updateHUD() {
@@ -2998,10 +3228,11 @@
 
       const mandatoryCards = active.hand.filter((c) => c.type === 'Play Right Away' || c.type === 'Play At Once');
       const hasMandatory = mandatoryCards.length > 0;
+      const hideHandForPrivacy = active.isAi || (this.isOnlineGame && this.engine.activePlayerIndex !== this.localPlayerIndex);
 
       const handHeaderEl = document.querySelector('.hand-header');
       if (handHeaderEl) {
-        if (active.isAi) {
+        if (hideHandForPrivacy) {
           handHeaderEl.innerHTML = `<span>🎴 Ability Cards (<strong id="handCardsCount">${active.hand.length}</strong>):</span> <span class="privacy-pill">🔒 Private Hand</span>`;
         } else if (hasMandatory) {
           handHeaderEl.innerHTML = `<span>🎴 Your Ability Cards (<strong id="handCardsCount">${active.hand.length}</strong>):</span> <span class="mandatory-pill pulse-glow">⚠️ Play Right Away Required</span>`;
@@ -3015,8 +3246,8 @@
         handListEl.innerHTML = '';
         if (active.hand.length === 0) {
           handListEl.innerHTML = '<span class="empty-hint">No ability cards held</span>';
-        } else if (active.isAi) {
-          // AI cards are kept private from opponents - only show card count placeholders
+        } else if (hideHandForPrivacy) {
+          // Opponent & AI cards are kept private - only show card count placeholders
           for (let k = 0; k < active.hand.length; k++) {
             const chip = document.createElement('div');
             chip.className = 'secret-card-chip';
@@ -3111,6 +3342,7 @@
       if (
         this.engine.phase !== 'GAME_OVER' &&
         !active.isAi &&
+        (!this.isOnlineGame || this.engine.activePlayerIndex === this.localPlayerIndex) &&
         !this.isOpeningDraftActive &&
         !this.engine.awaitingCardSelection
       ) {
@@ -3142,16 +3374,20 @@
       }, 4500);
     }
 
-    activateCard(cardInstanceId, param = null) {
+    activateCardForPlayer(playerIndex, cardInstanceId, param = null) {
       if (this.isOnlineGame && window.K2GMultiplayer) {
         window.K2GMultiplayer.sendGameAction('PLAY_CARD', {
-          playerIndex: this.engine.activePlayerIndex,
+          playerIndex: playerIndex,
           cardInstanceId: cardInstanceId,
           param: param
         });
       }
-      this.engine.playCardWithSelection(this.engine.activePlayerIndex, cardInstanceId, param);
+      this.engine.playCardWithSelection(playerIndex, cardInstanceId, param);
       this.updateHUD();
+    }
+
+    activateCard(cardInstanceId, param = null) {
+      this.activateCardForPlayer(this.engine.activePlayerIndex, cardInstanceId, param);
     }
 
     // PROMPT CARD ACTION SELECTION MODAL
@@ -3335,15 +3571,19 @@
       this.toggleModal('vehicleChoiceModal', true);
     }
 
-    executeMove(move, isAiMove = false, onDone = null, isTimeoutAutoMove = false) {
-      const playerIndex = this.engine.activePlayerIndex;
+    executeMove(move, isAiMove = false, onDone = null, isTimeoutAutoMove = false, isRemoteReplay = false, explicitPlayerIndex = null) {
+      const playerIndex = (typeof explicitPlayerIndex === 'number') ? explicitPlayerIndex : this.engine.activePlayerIndex;
       const activePlayer = this.engine.players[playerIndex];
 
       // Stop the move countdown timer now that a move is being executed
       this.stopTurnTimer();
 
-      if (this.isOnlineGame && !isAiMove && playerIndex === this.localPlayerIndex) {
-        if (window.K2GMultiplayer) {
+      // Broadcast move in online multiplayer when initiated locally by this player OR by Host on behalf of AI Bot / timeout
+      if (this.isOnlineGame && !isRemoteReplay) {
+        const shouldBroadcast =
+          playerIndex === this.localPlayerIndex ||
+          (this.isHost && (isAiMove || isTimeoutAutoMove));
+        if (shouldBroadcast && window.K2GMultiplayer) {
           window.K2GMultiplayer.sendGameAction('EXECUTE_MOVE', {
             playerIndex: playerIndex,
             move: move
@@ -3355,7 +3595,7 @@
       const success = this.engine.executePlayerMove(playerIndex, move);
       if (!success) {
         // Restore timer if human move failed validation
-        if (activePlayer && !activePlayer.isAi && this.engine.phase !== 'GAME_OVER') {
+        if (!isRemoteReplay && activePlayer && !activePlayer.isAi && this.engine.phase !== 'GAME_OVER') {
           this.startTurnTimer('MOVE', playerIndex, () => {
             this.executeRandomTimeoutTurn(playerIndex);
           });
@@ -3393,6 +3633,7 @@
               window.K2GMultiplayer.sendGameAction('DRAFT_CARD', {
                 playerIndex: playerIndex,
                 cardId: randomCard.instanceId,
+                drawnCardIds: cardsDrawn.map((c) => c.instanceId),
                 isOpeningDraft: false
               });
             }
@@ -3403,14 +3644,51 @@
           return;
         }
 
-        if (this.isOnlineGame && activePlayer && !activePlayer.isAi && playerIndex !== this.localPlayerIndex) {
-          // Remote human player is choosing an Ability Card; pause until DRAFT_CARD arrives
+        // In online multiplayer, if a remote human OR a Host-controlled AI Bot is choosing a card, wait for DRAFT_CARD
+        const isRemoteHumanCardChoice = this.isOnlineGame && activePlayer && !activePlayer.isAi && playerIndex !== this.localPlayerIndex;
+        const isRemoteBotCardChoice = this.isOnlineGame && activePlayer && activePlayer.isAi && !this.isHost;
+
+        if (isRemoteHumanCardChoice || isRemoteBotCardChoice) {
+          const sessionAtWait = this.gameSessionId;
           this.engine.log(`⏳ Waiting for ${activePlayer.name} to choose an Ability Card...`, 'card');
-          this.remotePendingCardDrawDone = () => {
+          if (isRemoteHumanCardChoice) {
+            if (this.isHost) {
+              // Host fallback watchdog (+5s grace) if remote player disconnects during 'A' node card choice
+              this.startTurnTimer('CARD_DRAW', playerIndex, () => {
+                if (this.gameSessionId !== sessionAtWait || !this.engine.awaitingCardSelection) return;
+                if (this.remoteDraftWaiters.has(`${playerIndex}_turn`)) {
+                  const fallbackCards = this.engine.drawTwoCards();
+                  if (fallbackCards.length > 0) {
+                    const rand = fallbackCards[Math.floor(Math.random() * fallbackCards.length)];
+                    this.engine.keepCard(playerIndex, rand.instanceId, fallbackCards, false);
+                    if (window.K2GMultiplayer) {
+                      window.K2GMultiplayer.sendGameAction('DRAFT_CARD', {
+                        playerIndex: playerIndex,
+                        cardId: rand.instanceId,
+                        drawnCardIds: fallbackCards.map((c) => c.instanceId),
+                        isOpeningDraft: false
+                      });
+                    }
+                    this.remoteDraftWaiters.delete(`${playerIndex}_turn`);
+                    this.engine.awaitingCardSelection = false;
+                    this.updateHUD();
+                    this.finishTurnAndAdvance(false, onDone);
+                  }
+                }
+              }, this.turnTimeLimitSec + 5);
+            } else {
+              this.startTurnTimer('CARD_DRAW', playerIndex, null);
+            }
+          }
+
+          this.waitForRemoteDraft(playerIndex, false, (draftData) => {
+            if (this.gameSessionId !== sessionAtWait) return;
+            this.stopTurnTimer();
+            this.engine.applyRemoteCardDraft(playerIndex, draftData.cardId, draftData.drawnCardIds, false);
             this.engine.awaitingCardSelection = false;
             this.updateHUD();
-            this.finishTurnAndAdvance(false, onDone);
-          };
+            this.finishTurnAndAdvance(isAiMove, onDone);
+          });
           return;
         }
 
@@ -3433,6 +3711,14 @@
       if (p.isAi) {
         const keptId = this.ai.chooseCardToKeep(playerIndex, cards);
         this.engine.keepCard(playerIndex, keptId, cards, isOpeningDraft);
+        if (this.isOnlineGame && this.isHost && window.K2GMultiplayer) {
+          window.K2GMultiplayer.sendGameAction('DRAFT_CARD', {
+            playerIndex: playerIndex,
+            cardId: keptId,
+            drawnCardIds: cards.map((c) => c.instanceId),
+            isOpeningDraft: isOpeningDraft
+          });
+        }
         this.engine.awaitingCardSelection = false;
         this.updateHUD();
         if (onDone) onDone();
@@ -3475,6 +3761,7 @@
           window.K2GMultiplayer.sendGameAction('DRAFT_CARD', {
             playerIndex: playerIndex,
             cardId: chosenCard.instanceId,
+            drawnCardIds: cards.map((cd) => cd.instanceId),
             isOpeningDraft: isOpeningDraft
           });
         }
@@ -3534,15 +3821,22 @@
 
     checkAITurn() {
       if (this.engine.phase === 'GAME_OVER' || this.isOpeningDraftActive || this.engine.awaitingCardSelection) return;
-      if (this.isOnlineGame && !this.isHost) return;
       const activeIdx = this.engine.activePlayerIndex;
       const active = this.engine.players[activeIdx];
       if (!active || !active.isAi || active.hasFinished) return;
 
+      const badge = document.getElementById('phaseBadge');
+      if (this.isOnlineGame && !this.isHost) {
+        if (badge) {
+          badge.innerText = `🤖 ${active.name} is taking turn...`;
+          badge.className = 'phase-tag ability-phase';
+        }
+        return;
+      }
+
       const sessionAtStart = this.gameSessionId;
 
       // 1. Bot Turn Start: Center camera on active bot & show thinking state
-      const badge = document.getElementById('phaseBadge');
       if (badge) {
         badge.innerText = `🤖 ${active.name} is planning turn...`;
         badge.className = 'phase-tag ability-phase';
@@ -3563,8 +3857,10 @@
           return;
         }
 
-        // Check if bot wants to play an ability card
-        const playedCard = this.ai.chooseAbilityAction(activeIdx);
+        // Check if bot wants to play an ability card (broadcasting PLAY_CARD to online peers if Host)
+        const playedCard = this.ai.chooseAbilityAction(activeIdx, (pIdx, cardId, param) => {
+          this.activateCardForPlayer(pIdx, cardId, param);
+        });
         this.updateHUD();
 
         // If a card was played, give the human time to see the reveal banner and log (1300ms)
@@ -3606,7 +3902,10 @@
               this.executeMove(move, true);
             }, 800);
           } else {
-            // No valid move, advance turn
+            // No valid move, broadcast PASS_TURN to online peers and advance turn
+            if (this.isOnlineGame && this.isHost && window.K2GMultiplayer) {
+              window.K2GMultiplayer.sendGameAction('PASS_TURN', { playerIndex: activeIdx });
+            }
             this.finishTurnAndAdvance(true);
           }
         }, postCardDelay);
