@@ -2821,6 +2821,31 @@
           speedPanel.classList.add('collapsed');
         });
       }
+
+      // Node Information Box Close ('✕') & Bottom Show/Hide Toggle Button
+      const nodeInfoBox = document.getElementById('nodeTooltip');
+      const toggleNodeInfoBtn = document.getElementById('toggleNodeInfoBtn');
+      const closeNodeInfoBtn = document.getElementById('closeNodeInfoBtn');
+      const syncNodeInfoBtnState = () => {
+        if (!nodeInfoBox || !toggleNodeInfoBtn) return;
+        const isHidden = nodeInfoBox.classList.contains('collapsed');
+        toggleNodeInfoBtn.innerText = isHidden ? 'ℹ️ Show Node Info' : 'ℹ️ Node Info';
+        toggleNodeInfoBtn.classList.toggle('active-toggle', !isHidden);
+      };
+      if (toggleNodeInfoBtn && nodeInfoBox) {
+        toggleNodeInfoBtn.addEventListener('click', () => {
+          nodeInfoBox.classList.toggle('collapsed');
+          syncNodeInfoBtnState();
+        });
+      }
+      if (closeNodeInfoBtn && nodeInfoBox) {
+        closeNodeInfoBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          nodeInfoBox.classList.add('collapsed');
+          syncNodeInfoBtnState();
+        });
+      }
+      syncNodeInfoBtnState();
     }
 
     showSetupModal() {

@@ -298,8 +298,14 @@ header {
   bottom: 20px;
   left: 20px;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   z-index: 30;
+}
+
+.control-btn.active-toggle {
+  border-color: rgba(245, 158, 11, 0.65);
+  color: #fbbf24;
 }
 
 .control-btn {
@@ -1000,6 +1006,10 @@ header {
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
+.node-info-fixed-box.collapsed {
+  display: none;
+}
+
 .node-info-fixed-box.active-hover {
   border-color: var(--accent-gold);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 0 14px rgba(245, 158, 11, 0.28);
@@ -1016,6 +1026,19 @@ header {
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   padding-bottom: 6px;
   margin-bottom: 7px;
+}
+
+.node-info-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.node-info-close-btn {
+  pointer-events: auto;
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 1.2;
 }
 
 .node-info-level-pill {

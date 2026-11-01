@@ -285,6 +285,7 @@
       <div class="canvas-controls">
         <button class="control-btn" id="toggleLegendBtn" title="Toggle Legend Overlay">🗺️ Legend</button>
         <button class="control-btn" id="toggleSpeedChartBtn" title="Toggle Speed & Cost Chart">⚡ Speed & Cost</button>
+        <button class="control-btn active-toggle" id="toggleNodeInfoBtn" title="Show or Hide Node Information Box">ℹ️ Node Info</button>
         <button class="control-btn" id="findActivePlayerBtn" title="Center on Active Player Location">📍 Find My Token</button>
         <button class="control-btn" id="resetZoomBtn" title="Reset View & Center Board">🎯 Center Board</button>
       </div>
@@ -444,11 +445,14 @@
         </div>
       </div>
 
-      <!-- Fixed Node Information Box (Always anchored at top-right of board viewport) -->
+      <!-- Fixed Node Information Box (Anchored at top-right of board viewport, closable) -->
       <div class="node-info-fixed-box" id="nodeTooltip">
         <div class="node-info-header">
           <span>📍 NODE INFORMATION</span>
-          <span class="node-info-level-pill" id="nodeInfoLevelPill">Hover Node</span>
+          <div class="node-info-header-actions">
+            <span class="node-info-level-pill" id="nodeInfoLevelPill">Hover Node</span>
+            <button class="legend-close-btn node-info-close-btn" id="closeNodeInfoBtn" title="Close Node Info Box">✕</button>
+          </div>
         </div>
         <div class="node-info-body" id="nodeInfoBody">
           <div class="node-info-placeholder">
