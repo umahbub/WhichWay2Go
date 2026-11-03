@@ -999,11 +999,11 @@
         p.finishRank = this.players.filter((pl) => pl.hasFinished).length;
         if (!this.winner) {
           this.winner = p;
-          this.log(`🏆 FASTEST FINISHER! ${p.name} reached STOP first (+12 pts bonus)! Final round in progress — remaining players complete this round!`, 'victory');
+          this.log(`🏆 ${p.name} reached STOP (+12 pts Finisher Bonus)! Final round in progress — every player who reaches STOP this round also earns +12 pts!`, 'victory');
           audio.playVictory();
         } else {
-          const secondBonusText = p.finishRank === 2 ? ' (+6 pts 2nd Finisher bonus!)' : '';
-          this.log(`🏁 ${p.name} reached STOP as finisher #${p.finishRank}${secondBonusText}!`, 'victory');
+          this.log(`🏁 ${p.name} also reached STOP in the final round (+12 pts Finisher Bonus)!`, 'victory');
+          audio.playVictory();
         }
         this.checkGameCompletion();
         return true;
@@ -1309,12 +1309,9 @@
       this.log(`🏁 THE RACE HAS FINISHED! Calculating final scores & bonuses...`, 'victory');
 
       this.players.forEach((p) => {
-        if (p === this.winner) {
+        if (p.hasFinished) {
           p.score += 12;
           p.fastestBonus = 12;
-        } else if (p.hasFinished && p.finishRank === 2) {
-          p.score += 6;
-          p.fastestBonus = 6;
         } else {
           p.fastestBonus = 0;
         }
@@ -1323,7 +1320,7 @@
         p.score += p.money; // 1 currency = +1 pt
         if (!p.hasFinished) {
           const dist = this.calcDistance(p.currentNodeId, 'STOP');
-          const penalty = dist * 5; // 5 pts penalty per stop away
+          const penalty = dist * 5; // 5 pts penalty per shortest node distance from STOP
           p.distanceToStop = dist;
           p.distancePenalty = penalty;
           p.score = Math.max(0, p.score - penalty);

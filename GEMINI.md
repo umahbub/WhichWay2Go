@@ -66,10 +66,10 @@
    - Cards include personal buffs, personal penalties, opponent attacks, and global traffic/road manipulation.
 5. **Score & End Game**:
    - Points milestone bonus: Crossing 35, 70, 105 points grants +2 coins (+6 currency).
-   - **Equal-Turn Final Round**: When the first player reaches **STOP**, all remaining players finish the current Travel Round so everyone gets an equal number of turns.
-   - **Fastest Player Bonuses**: 1st player to reach STOP earns **+12 pts**; 2nd player to reach STOP in the final round earns **+6 pts**.
+   - **Equal-Turn Final Round**: When a player reaches **STOP**, all remaining players finish the current Travel Round so everyone gets an equal number of turns.
+   - **Finisher Bonus**: Every player who reaches STOP in that final round earns the same **+12 pts** bonus.
    - **Remaining Money Bonus**: 1 currency = +1 pt.
-   - **Distance Penalty**: Remaining players lose 5 pts per node distance to STOP.
+   - **Distance Penalty**: Only players still away from STOP when the final round ends lose 5 pts per shortest node distance to STOP.
    - Highest total score wins!
 
 ---
