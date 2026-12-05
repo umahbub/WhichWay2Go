@@ -2269,15 +2269,6 @@
       const homeRulesBtn = document.getElementById('homeRulesBtn');
       if (homeRulesBtn) homeRulesBtn.addEventListener('click', () => this.toggleModal('rulesModal', true));
 
-      const homeSpeedChartBtn = document.getElementById('homeSpeedChartBtn');
-      if (homeSpeedChartBtn) {
-        homeSpeedChartBtn.addEventListener('click', () => {
-          this.showHomeScreen(false);
-          const speedPanel = document.getElementById('speedChartPanel');
-          if (speedPanel) speedPanel.classList.remove('collapsed');
-        });
-      }
-
       const resumeBtn = document.getElementById('homeResumeGameBtn');
       if (resumeBtn) resumeBtn.addEventListener('click', () => this.showHomeScreen(false));
 
@@ -2780,6 +2771,14 @@
       document.getElementById('newGameNavBtn').addEventListener('click', () => this.showSetupModal());
       document.getElementById('rulesNavBtn').addEventListener('click', () => this.toggleModal('rulesModal', true));
       document.getElementById('closeRulesBtn').addEventListener('click', () => this.toggleModal('rulesModal', false));
+      const rulesModal = document.getElementById('rulesModal');
+      if (rulesModal) {
+        rulesModal.addEventListener('click', (e) => {
+          if (e.target === rulesModal) {
+            this.toggleModal('rulesModal', false);
+          }
+        });
+      }
 
       // Vehicle Choice Cancel & Close Handlers
       const closeVehBtn = document.getElementById('closeVehicleChoiceBtn');

@@ -64,8 +64,7 @@
 
         <!-- Quick Action Nav Pills -->
         <div class="home-quick-actions">
-          <button class="home-quick-btn" id="homeRulesBtn">📖 Rule Book & Guide</button>
-          <button class="home-quick-btn" id="homeSpeedChartBtn">⚡ Speed & Cost Chart</button>
+          <button class="home-quick-btn" id="homeRulesBtn">📖 Rule Book &amp; Guide</button>
           <button class="home-quick-btn resume-btn" id="homeResumeGameBtn" style="display:none;">▶️ Resume Current Game</button>
         </div>
       </div>
@@ -648,37 +647,191 @@
     </div>
   </div>
 
-  <!-- 5. Official Rules Modal -->
+  <!-- 5. Official Rules & Strategy Guide Modal -->
   <div class="modal-backdrop" id="rulesModal">
-    <div class="modal-dialog" style="max-width: 680px;">
+    <div class="modal-dialog rules-modal-dialog">
       <div class="modal-header">
-        <h2>📖 Which Way to Go! - Official Rules</h2>
+        <h2>📖 Which Way to Go! — Official Rule Book &amp; Guide</h2>
         <button class="btn-nav" id="closeRulesBtn">✕ Close</button>
       </div>
-      <div style="font-size: 13px; line-height: 1.6; color: #cbd5e1; display: flex; flex-direction: column; gap: 12px;">
-        <p><strong>Goal:</strong> Navigate from <strong>START</strong> to <strong>STOP</strong> across Dhaka with the highest total score (combining travel points, finisher bonus, and leftover currency).</p>
-        
-        <h4 style="color: #fbbf24;">🎁 Setup &amp; Opening Ability Card Draft</h4>
-        <p>Every player starts at <strong>START</strong> with <strong>12 Currency</strong> (4 coins) and draws <strong>2 random Ability Cards</strong>, choosing <strong>1 to keep secretly</strong> before Round 1 begins.</p>
+      <div class="rules-modal-body">
+        <p><strong>Goal:</strong> Race from <strong>START</strong> to <strong>STOP</strong> across Dhaka and finish with the highest total score (combining travel speed points, finisher bonus, and leftover currency).</p>
 
-        <h4 style="color: #fbbf24;">🚦 Traffic &amp; Movement Rules</h4>
-        <p>In Round 1, all roads have Medium traffic. From Round 2+, a 6-sided dice roll assigns Heavy, Medium, and Light traffic to Red, Green, and Blue roads. You may move forward to the next depth level or laterally across the current level (no backward moves or immediate ping-ponging).</p>
-
-        <h4 style="color: #fbbf24;">🚗 Vehicles, Costs &amp; Points (Heavy / Medium / Light)</h4>
-        <ul>
-          <li><strong>🏃 Walk / Run (Cost 0):</strong> Always earns <strong>3 pts</strong> on any road.</li>
-          <li><strong>🏍️ Bike (Cost 2):</strong> Earns <strong>8 (Heavy) • 8 (Med) • 10 (Light) pts</strong>. Weaves through Heavy traffic! Once boarded at a Bike Station (🏍️), keep riding on consecutive road turns.</li>
-          <li><strong>🚌 Public Bus (Cost 3):</strong> Earns <strong>6 (Heavy) • 10 (Med) • 13 (Light) pts</strong>. Boards only at nodes with a Bus Station (🚌).</li>
-          <li><strong>🚗 Car / Taxi (Cost 6):</strong> Earns <strong>6 (Heavy) • 12 (Med) • 19 (Light) pts</strong>. Fastest on Light highways, stuck in Heavy gridlock! Board at a Car Station (🚗) or play <strong>"Call a Uber"</strong>, and keep riding on consecutive road turns.</li>
-          <li><strong>🚂 Express Train (Cost 6):</strong> Earns <strong>Fixed 16 pts</strong> on curved Railroad tracks from Train Stations (🚂). Completely immune to road traffic and roadblocks!</li>
+        <h4 class="rules-section-heading">🎁 Setup, Map Sizes &amp; Opening Draft</h4>
+        <ul class="rules-list">
+          <li><strong>Starting Resources:</strong> Every player begins at <strong>START</strong> (Walk, Bike &amp; Bus access) with <strong>12 Currency</strong> (4 coins × 3 units).</li>
+          <li><strong>Opening Ability Card Draft:</strong> Before Round 1 starts, each player draws <strong>2 random Ability Cards</strong> and secretly keeps <strong>1</strong> in hand (the other is discarded).</li>
+          <li><strong>Map Difficulties:</strong> <strong>Easy</strong> (3–5 levels, 2–4 nodes/level) • <strong>Medium</strong> (4–7 levels, 4–6 nodes/level) • <strong>Hard</strong> (7–10 levels, 6–12 nodes/level).</li>
+          <li><strong>Turn Pause &amp; Timer:</strong> While any player is choosing an Ability Card, all other turns pause. Human players have a <strong>5-minute timer</strong> per turn/choice (auto-plays a random valid action if time runs out).</li>
         </ul>
 
-        <h4 style="color: #fbbf24;">🎴 Ability Cards &amp; ✚ Hospital Stations</h4>
-        <p>Landing on an <strong>'A'</strong> node for the first time lets you draw 2 cards (keep 1, discard 1). You may play up to <strong>1 optional Ability Card per turn</strong> (mandatory <em>Play Right Away</em> cards must still be played immediately). Visiting a <strong>✚ Hospital</strong> station for the first time grants <strong>+3 Currency</strong> transit relief.</p>
+        <h4 class="rules-section-heading">🚦 Traffic &amp; Movement Rules</h4>
+        <ul class="rules-list">
+          <li><strong>Dynamic Traffic:</strong> In Round 1, all roads are <strong>Medium Traffic</strong>. From Round 2 onward, a 6-sided dice roll assigns <strong>Heavy</strong>, <strong>Medium</strong>, and <strong>Light</strong> traffic to Red, Green, and Blue roads.</li>
+          <li><strong>Valid Moves:</strong> Move forward to the next depth level or laterally across your current level (no moving backward toward START or reversing to your previous node). Priority Token (⭐) rotates clockwise each round.</li>
+        </ul>
 
-        <h4 style="color: #fbbf24;">🏁 Milestones, Fair Final Round &amp; Scoring</h4>
-        <ul>
-          <li><strong>Score Milestones:</strong> Crossing <strong>35, 70, and 105 pts</strong> awards <strong>+6 Currency (2 coins)</strong>.</li>
+        <h4 class="rules-section-heading">⚡ Speed &amp; Cost Chart (Vehicles &amp; Boarding Rules)</h4>
+        <div class="rules-table-wrap">
+          <table class="rules-ref-table">
+            <thead>
+              <tr>
+                <th>Mode</th>
+                <th>Cost</th>
+                <th>Heavy 🔴</th>
+                <th>Medium 🟡</th>
+                <th>Light 🟢</th>
+                <th>Boarding &amp; Special Rules</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>🏃 Walk / Run</strong></td>
+                <td><strong>Free (0)</strong></td>
+                <td>3 pts</td>
+                <td>3 pts</td>
+                <td>3 pts</td>
+                <td class="col-left">Always available on any road. Steady free fallback when saving cash.</td>
+              </tr>
+              <tr>
+                <td><strong>🏍️ Bike</strong></td>
+                <td><strong>2</strong></td>
+                <td><strong>8 pts</strong></td>
+                <td>8 pts</td>
+                <td>10 pts</td>
+                <td class="col-left">Weaves through Heavy traffic! Board at a Bike Station (🏍️, including START) or via <em>Call a Uber</em>; stays with you on consecutive road turns.</td>
+              </tr>
+              <tr>
+                <td><strong>🚌 Public Bus</strong></td>
+                <td><strong>3</strong></td>
+                <td>6 pts</td>
+                <td><strong>10 pts</strong></td>
+                <td>13 pts</td>
+                <td class="col-left">Strong mid-cost commuter. Boards <strong>only</strong> at nodes with a Bus Station (🚌) icon.</td>
+              </tr>
+              <tr>
+                <td><strong>🚗 Car / Taxi</strong></td>
+                <td><strong>6</strong></td>
+                <td>6 pts</td>
+                <td>12 pts</td>
+                <td><strong>19 pts</strong></td>
+                <td class="col-left">Fastest on Light roads (19 pts), slow in Heavy gridlock (6 pts). Board at a Car Station (🚗) or via <em>Call a Uber</em>; stays with you on consecutive road turns.</td>
+              </tr>
+              <tr>
+                <td><strong>🚂 Express Train</strong></td>
+                <td><strong>6</strong></td>
+                <td><strong>16 pts</strong></td>
+                <td><strong>16 pts</strong></td>
+                <td><strong>16 pts</strong></td>
+                <td class="col-left">Travels on curved Rail Tracks from Train Stations (🚂), including into STOP. <strong>Immune to road traffic &amp; roadblocks!</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4 class="rules-section-heading">🎴 Complete Ability Cards Guide (30-Card Deck)</h4>
+        <div class="rules-deck-summary">
+          <span class="deck-pill">📦 <strong>30 Cards Total</strong> (10 Types)</span>
+          <span class="deck-pill pill-opt">⚡ <strong>22 Optional</strong> (73.3%) — Max 1 per turn</span>
+          <span class="deck-pill pill-mand">🔔 <strong>8 Mandatory</strong> (26.7%) — Play Right Away</span>
+          <span class="deck-pill">⚖️ <strong>18 Advantage</strong> / <strong>12 Attack</strong></span>
+        </div>
+        <p style="margin: 0;">Landing on an <strong>'A'</strong> node for the first time lets you draw <strong>2 cards</strong> (keep 1 secretly, discard 1). When fewer than 2 cards remain in the deck, the discard pile reshuffles automatically. Mandatory cards must be played before traveling and do <strong>not</strong> use up your 1 optional card per turn.</p>
+
+        <div class="rules-table-wrap">
+          <table class="rules-ref-table rules-cards-table">
+            <thead>
+              <tr>
+                <th>Ability Card</th>
+                <th>Copies</th>
+                <th>Timing</th>
+                <th>Effect</th>
+                <th>Action to Take on Your Turn</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="col-left"><strong>Fuel &amp; Transit Voucher</strong><br><span class="card-cat-tag cat-adv">Advantage</span></td>
+                <td><strong>4</strong><br><span class="card-pct">13.3%</span></td>
+                <td><span class="timing-tag tag-opt">Optional</span></td>
+                <td class="col-left">Gain <strong>+6 Currency</strong> (2 coins) &amp; <strong>+1 pt</strong> immediately.</td>
+                <td class="col-left">Click <em>Play Card</em> ➔ <em>Confirm &amp; Activate</em>. Spend the cash right away on a Bus, Car, or Train move.</td>
+              </tr>
+              <tr>
+                <td class="col-left"><strong>Nitro Speed Boost</strong><br><span class="card-cat-tag cat-adv">Advantage</span></td>
+                <td><strong>3</strong><br><span class="card-pct">10.0%</span></td>
+                <td><span class="timing-tag tag-opt">Optional</span></td>
+                <td class="col-left">Gain <strong>+8 turbo bonus pts</strong> on your next travel move this turn.</td>
+                <td class="col-left">Click <em>Play Card</em> ➔ <em>Confirm &amp; Activate</em> before moving; +8 pts is automatically added to your move (great for hitting milestones early).</td>
+              </tr>
+              <tr>
+                <td class="col-left"><strong>Green Wave Pass</strong><br><span class="card-cat-tag cat-adv">Advantage</span></td>
+                <td><strong>3</strong><br><span class="card-pct">10.0%</span></td>
+                <td><span class="timing-tag tag-opt">Optional</span></td>
+                <td class="col-left">Gain <strong>+4 pts</strong>, treat your road as <strong>Light Traffic</strong> on your next move, and <strong>bypass Roadblocks</strong>.</td>
+                <td class="col-left">Click <em>Play Card</em> ➔ <em>Confirm &amp; Activate</em> before moving. Best used with Car (19 pts) or Bus (13 pts) on Heavy/Medium or blocked roads.</td>
+              </tr>
+              <tr>
+                <td class="col-left"><strong>VIP Free Transit Pass</strong><br><span class="card-cat-tag cat-adv">Advantage</span></td>
+                <td><strong>3</strong><br><span class="card-pct">10.0%</span></td>
+                <td><span class="timing-tag tag-opt">Optional</span></td>
+                <td class="col-left">Your next ride costs <strong>0 Currency</strong> (even Car/Train!), <strong>bypasses Roadblocks</strong>, and gives <strong>+1 pt</strong>.</td>
+                <td class="col-left">Click <em>Play Card</em> ➔ <em>Confirm &amp; Activate</em> before moving. Save for a 6-Currency Car or Express Train ride to maximize value.</td>
+              </tr>
+              <tr>
+                <td class="col-left"><strong>Call a Uber</strong><br><span class="card-cat-tag cat-adv">Advantage</span></td>
+                <td><strong>3</strong><br><span class="card-pct">10.0%</span></td>
+                <td><span class="timing-tag tag-opt">Optional</span></td>
+                <td class="col-left">Permanently unlock <strong>Car (🚗)</strong> or <strong>Bike (🏍️)</strong> boarding from <strong>any node</strong> all game, plus <strong>+4 Currency &amp; +2 pts</strong>.</td>
+                <td class="col-left">Click <em>Play Card</em> ➔ choose <strong>🚗 Call a Car Uber</strong> or <strong>🏍️ Call a Bike Uber</strong> in the popup modal.</td>
+              </tr>
+              <tr>
+                <td class="col-left"><strong>Set Roadblock</strong><br><span class="card-cat-tag cat-atk">Attack</span></td>
+                <td><strong>3</strong><br><span class="card-pct">10.0%</span></td>
+                <td><span class="timing-tag tag-opt">Optional</span></td>
+                <td class="col-left"><strong>Block 1 road color</strong> (Red, Green, or Blue) for all opponents this round (you pass freely), plus earn <strong>+5 pts &amp; +2 Currency</strong>.</td>
+                <td class="col-left">Click <em>Play Card</em> ➔ select <strong>🔴 Red</strong>, <strong>🟢 Green</strong>, or <strong>🔵 Blue</strong> in the modal. Tip: Block the Light Traffic color before rivals move!</td>
+              </tr>
+              <tr>
+                <td class="col-left"><strong>Road Tax Extortion</strong><br><span class="card-cat-tag cat-atk">Attack</span></td>
+                <td><strong>3</strong><br><span class="card-pct">10.0%</span></td>
+                <td><span class="timing-tag tag-opt">Optional</span></td>
+                <td class="col-left">Take <strong>3 Currency</strong> from 1 opponent (or steal up to <strong>4 pts</strong> if they have &lt;3 Currency), plus earn <strong>+3 pts</strong>.</td>
+                <td class="col-left">Click <em>Play Card</em> ➔ click the opponent you want to target in the modal (shows each rival's Money &amp; Score).</td>
+              </tr>
+              <tr>
+                <td class="col-left"><strong>Traffic Police Inspection</strong><br><span class="card-cat-tag cat-atk">Attack</span></td>
+                <td><strong>3</strong><br><span class="card-pct">10.0%</span></td>
+                <td><span class="timing-tag tag-mand">Mandatory</span></td>
+                <td class="col-left">The leading active opponent is fined <strong>-5 pts</strong>, and you earn <strong>+6 informant pts</strong>.</td>
+                <td class="col-left">Click <em>Play Now (Required)</em> ➔ <em>Confirm &amp; Activate</em> before moving. Automatically targets the highest-scoring active rival.</td>
+              </tr>
+              <tr>
+                <td class="col-left"><strong>Citywide Congestion Tax</strong><br><span class="card-cat-tag cat-atk">Attack</span></td>
+                <td><strong>3</strong><br><span class="card-pct">10.0%</span></td>
+                <td><span class="timing-tag tag-mand">Mandatory</span></td>
+                <td class="col-left">All active opponents pay <strong>2 Currency</strong> (or lose <strong>-3 pts</strong> if &lt;2 Currency), and you collect <strong>+4 Currency</strong>.</td>
+                <td class="col-left">Click <em>Play Now (Required)</em> ➔ <em>Confirm &amp; Activate</em> before moving. Applies automatically to every active opponent.</td>
+              </tr>
+              <tr>
+                <td class="col-left"><strong>Municipal Transit Grant</strong><br><span class="card-cat-tag cat-adv">Advantage</span></td>
+                <td><strong>2</strong><br><span class="card-pct">6.7%</span></td>
+                <td><span class="timing-tag tag-mand">Mandatory</span></td>
+                <td class="col-left">Immediately receive <strong>+5 Currency</strong> and <strong>+1 bonus pt</strong> from the municipal fund.</td>
+                <td class="col-left">Click <em>Play Now (Required)</em> ➔ <em>Confirm &amp; Activate</em> before moving. Funds are available immediately on this turn.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="rules-tip-box">
+          <strong>💡 Strategy Tips:</strong> Drawing 2 cards gives ~<strong>19%</strong> odds of seeing any specific 3-copy card on a fresh deck. Mandatory cards do <strong>not</strong> use up your 1 optional card per turn—so you can play a Mandatory card and an Optional card in the same turn! Note that <em>Express Trains</em>, <em>Green Wave Pass</em>, and <em>VIP Free Transit Pass</em> all bypass <em>Set Roadblock</em>.
+        </div>
+
+        <h4 class="rules-section-heading">🏁 Hospitals, Milestones &amp; Fair Final Round Scoring</h4>
+        <ul class="rules-list">
+          <li><strong>✚ Hospital Stations:</strong> Visiting a Hospital station for the first time grants <strong>+3 Currency</strong> transit relief.</li>
+          <li><strong>🌟 Score Milestones:</strong> Crossing <strong>35, 70, and 105 pts</strong> awards <strong>+6 Currency (2 coins)</strong> each time.</li>
           <li><strong>Equal-Turn Final Round:</strong> When a player reaches <strong>STOP</strong>, the current round finishes so all players get equal turns!</li>
           <li><strong>Finisher Bonus:</strong> Every player who reaches <strong>STOP</strong> in that final round earns the same <strong>+12 pts</strong> bonus.</li>
           <li><strong>Leftover Currency Bonus:</strong> 1 remaining Currency = <strong>+1 point</strong>.</li>

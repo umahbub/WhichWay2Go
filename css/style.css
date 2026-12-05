@@ -1104,6 +1104,165 @@ header {
   font-weight: 700;
 }
 
+/* Official Rule Book & Guide Modal Styling */
+.rules-modal-dialog {
+  max-width: 880px;
+  width: 94%;
+  max-height: 88vh;
+}
+
+.rules-modal-body {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rules-section-heading {
+  color: #fbbf24;
+  font-size: 14px;
+  font-weight: 800;
+  margin-top: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(251, 191, 36, 0.22);
+}
+
+.rules-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.rules-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.rules-ref-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.rules-ref-table th,
+.rules-ref-table td {
+  padding: 8px 9px;
+  text-align: center;
+  vertical-align: top;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rules-ref-table th {
+  background: rgba(30, 41, 59, 0.85);
+  color: #f8fafc;
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.rules-ref-table tr:last-child td {
+  border-bottom: none;
+}
+
+.rules-ref-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.rules-ref-table td.col-left {
+  text-align: left;
+}
+
+.rules-deck-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.deck-pill {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+}
+
+.deck-pill.pill-opt {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
+}
+
+.deck-pill.pill-mand {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+}
+
+.card-cat-tag {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.card-cat-tag.cat-adv {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+
+.card-cat-tag.cat-atk {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+}
+
+.card-pct {
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.timing-tag {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.timing-tag.tag-opt {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.timing-tag.tag-mand {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.rules-tip-box {
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #bae6fd;
+}
+
 .player-config-row {
   display: flex;
   align-items: center;
