@@ -599,16 +599,16 @@
   }
 
   const ABILITY_CARDS_TEMPLATE = [
-    { id: 'c_nitro',     copies: 3, title: 'Nitro Speed Boost',        category: 'advantage', type: 'Play Once Any Time', description: 'Double your score points (2x) on your next travel move!', effectType: 'DOUBLE_POINTS' },
-    { id: 'c_express',   copies: 4, title: 'Green Wave Pass',          category: 'advantage', type: 'Play Once Any Time', description: 'Treat your road on your next move as Light Traffic and bypass any Roadblock.', effectType: 'LIGHT_TRAFFIC_BUFF' },
-    { id: 'c_siren',     copies: 3, title: 'VIP Free Transit Pass',    category: 'advantage', type: 'Play Once Any Time', description: 'Your next vehicle ride (even Car or Train!) costs 0 Currency, bypasses Roadblocks, and grants +3 bonus pts.', effectType: 'FREE_EXTRA_STEP' },
-    { id: 'c_fuel',      copies: 4, title: 'Fuel & Transit Voucher',   category: 'advantage', type: 'Play Once Any Time', description: 'Instantly claim +6 Currency (2 coins) from the city reserve.', effectType: 'ADD_CURRENCY_6' },
-    { id: 'c_upgrade',   copies: 3, title: 'Call a Uber',              category: 'advantage', type: 'Play Once Any Time', description: 'Hail an Uber Car (🚗) or Bike (🏍️) from any node (no station needed!) plus +2 Currency promo credit!', effectType: 'FREE_VEHICLE' },
-    { id: 'c_roadblock', copies: 3, title: 'Set Roadblock',            category: 'attack',    type: 'Play Once Any Time', description: 'Select a road color (Red, Green, Blue) to BLOCK for all opponents this round (you pass freely).', effectType: 'BLOCK_ROAD_COLOR' },
-    { id: 'c_steal',     copies: 3, title: 'Road Tax Extortion',       category: 'attack',    type: 'Play Once Any Time', description: 'Select an opponent to collect 3 Currency from (or 4 pts if they have under 3 Currency)!', effectType: 'STEAL_FROM_OPPONENT' },
-    { id: 'c_grant',     copies: 2, title: 'Municipal Transit Grant',  category: 'advantage', type: 'Play Right Away',    description: 'Mandatory: Immediately receive +6 Currency and +3 bonus points from the municipal fund!', effectType: 'GRANT_CURRENCY_9' },
-    { id: 'c_speedtrap', copies: 3, title: 'Traffic Police Inspection',category: 'attack',    type: 'Play Right Away',    description: 'Mandatory: Audit the leading opponent for -5 points, and receive +2 informant points!', effectType: 'PENALIZE_LEADER' },
-    { id: 'c_toll',      copies: 2, title: 'Citywide Congestion Tax',  category: 'attack',    type: 'Play Right Away',    description: 'Mandatory: All opponents must pay 2 Currency (or lose 3 pts), and you collect +3 Currency!', effectType: 'TAX_ALL_PLAYERS' }
+    { id: 'c_nitro',     copies: 3, title: 'Nitro Speed Boost',         category: 'advantage', type: 'Play Once Any Time', description: 'Gain +8 turbo bonus points on your next travel move!', effectType: 'DOUBLE_POINTS' },
+    { id: 'c_express',   copies: 3, title: 'Green Wave Pass',           category: 'advantage', type: 'Play Once Any Time', description: 'Treat your road on your next move as Light Traffic, bypass Roadblocks, and gain +4 bonus pts!', effectType: 'LIGHT_TRAFFIC_BUFF' },
+    { id: 'c_siren',     copies: 3, title: 'VIP Free Transit Pass',     category: 'advantage', type: 'Play Once Any Time', description: 'Your next vehicle ride (even Car or Train!) costs 0 Currency, bypasses Roadblocks, and grants +1 bonus pt.', effectType: 'FREE_EXTRA_STEP' },
+    { id: 'c_fuel',      copies: 4, title: 'Fuel & Transit Voucher',    category: 'advantage', type: 'Play Once Any Time', description: 'Instantly claim +6 Currency (2 coins) and +1 bonus pt from the city reserve.', effectType: 'ADD_CURRENCY_6' },
+    { id: 'c_upgrade',   copies: 3, title: 'Call a Uber',               category: 'advantage', type: 'Play Once Any Time', description: 'Hail an Uber Car (🚗) or Bike (🏍️) from any node all game, plus +4 Currency promo credit & +2 pts!', effectType: 'FREE_VEHICLE' },
+    { id: 'c_roadblock', copies: 3, title: 'Set Roadblock',             category: 'attack',    type: 'Play Once Any Time', description: 'Block a road color (Red, Green, Blue) for opponents this round, and claim +5 pts & +2 Currency!', effectType: 'BLOCK_ROAD_COLOR' },
+    { id: 'c_steal',     copies: 3, title: 'Road Tax Extortion',        category: 'attack',    type: 'Play Once Any Time', description: 'Collect 3 Currency (or 4 pts) from an opponent, plus earn +3 bonus pts!', effectType: 'STEAL_FROM_OPPONENT' },
+    { id: 'c_grant',     copies: 2, title: 'Municipal Transit Grant',   category: 'advantage', type: 'Play Right Away',    description: 'Mandatory: Immediately receive +5 Currency and +1 bonus pt from the municipal fund!', effectType: 'GRANT_CURRENCY_9' },
+    { id: 'c_speedtrap', copies: 3, title: 'Traffic Police Inspection', category: 'attack',    type: 'Play Right Away',    description: 'Mandatory: Audit the leading opponent for -5 points, and receive +6 informant points!', effectType: 'PENALIZE_LEADER' },
+    { id: 'c_toll',      copies: 3, title: 'Citywide Congestion Tax',   category: 'attack',    type: 'Play Right Away',    description: 'Mandatory: All opponents pay 2 Currency (or lose 3 pts), and you collect +4 Currency!', effectType: 'TAX_ALL_PLAYERS' }
   ];
 
   // ==========================================
@@ -811,6 +811,7 @@
         lightTrafficBonus: false,
         doublePointsBonus: false,
         freeNextRideBonus: false,
+        optionalCardPlayedThisTurn: false,
         runSpeedBonus: 0,
         bypassRoadblock: false
       }));
@@ -923,7 +924,7 @@
       const v = SPEED_CHART[vehicleId];
       let traffic = edge.type === 'rail' ? 'none' : (player.lightTrafficBonus ? 'light' : (this.trafficStatus[edge.color] || 'medium'));
       let points = (vehicleId === 'run' && player.runSpeedBonus > 0) ? player.runSpeedBonus : (v[traffic] !== undefined ? v[traffic] : v.medium);
-      if (player.doublePointsBonus) points *= 2;
+      if (player.doublePointsBonus) points += 8;
       let cost = player.freeNextRideBonus ? 0 : v.cost;
       let canAfford = player.money >= cost;
 
@@ -969,10 +970,11 @@
       p.score += pointsEarned;
       this.log(`⚡ ${p.name} earned +${pointsEarned} pts riding ${SPEED_CHART[vehicleId].name} (${move.traffic} traffic).`, 'score');
 
-      // Clear one-time turn bonuses
+      // Clear one-time turn bonuses & reset per-turn optional card slot
       p.doublePointsBonus = false;
       p.lightTrafficBonus = false;
       p.freeNextRideBonus = false;
+      p.optionalCardPlayedThisTurn = false;
 
       // Score Milestones: Crossing 35, 70, and 105 pts grants +6 Currency (2 coins)
       [35, 70, 105].forEach((m) => {
@@ -1105,8 +1107,18 @@
       const cIdx = p.hand.findIndex((c) => c.instanceId === cardInstanceId);
       if (cIdx === -1) return false;
 
+      const candidate = p.hand[cIdx];
+      const isMandatory = candidate.type === 'Play Right Away' || candidate.type === 'Play At Once';
+      if (!isMandatory && p.optionalCardPlayedThisTurn) {
+        this.log(`⚠️ ${p.name} already played an optional Ability Card this turn (limit: 1 optional card per turn).`, 'alert');
+        return false;
+      }
+
       const card = p.hand.splice(cIdx, 1)[0];
       this.discardPile.push(card);
+      if (!isMandatory) {
+        p.optionalCardPlayedThisTurn = true;
+      }
       audio.playCardActivated();
 
       // Card is now publicly revealed to all players
@@ -1119,52 +1131,58 @@
       switch (card.effectType) {
         case 'DOUBLE_POINTS':
           p.doublePointsBonus = true;
-          this.log(`⚡ Nitro activated! ${p.name}'s next travel move will earn 2x DOUBLE score points!`, 'bonus');
+          this.log(`⚡ Nitro activated! ${p.name}'s next travel move will earn +8 turbo bonus points!`, 'bonus');
           break;
         case 'ADD_CURRENCY_6':
           p.money += 6;
-          this.log(`💰 Fuel voucher redeemed! +6 Currency added to ${p.name} (Balance: ${p.money}).`, 'bonus');
+          p.score += 1;
+          this.log(`💰 Fuel voucher redeemed! +6 Currency & +1 pt added to ${p.name} (Balance: ${p.money}).`, 'bonus');
           break;
         case 'LIGHT_TRAFFIC_BUFF':
           p.lightTrafficBonus = true;
           p.bypassRoadblock = true;
-          this.log(`🟢 Green Wave pass active! ${p.name}'s next move enjoys Light Traffic speeds and bypasses roadblocks!`, 'bonus');
+          p.score += 4;
+          this.log(`🟢 Green Wave pass active! ${p.name} gains +4 bonus pts, Light Traffic speeds, and bypasses roadblocks!`, 'bonus');
           break;
         case 'FREE_VEHICLE':
-          p.money += 2;
+          p.money += 4;
+          p.score += 2;
           if (selectionParam === 'bike') {
             p.vehicleTokens.add('bike');
-            this.log(`🏍️ Uber Bike hailed! ${p.name} can now ride a Bike from any node + 2 Currency promo credit!`, 'bonus');
+            this.log(`🏍️ Uber Bike hailed! ${p.name} can ride a Bike from any node + 4 Currency promo credit & +2 pts!`, 'bonus');
           } else {
             p.vehicleTokens.add('car');
-            this.log(`🚗 Uber Car hailed! ${p.name} can now ride a Car from any node + 2 Currency promo credit!`, 'bonus');
+            this.log(`🚗 Uber Car hailed! ${p.name} can ride a Car from any node + 4 Currency promo credit & +2 pts!`, 'bonus');
           }
           break;
         case 'BLOCK_ROAD_COLOR': {
           const colToBlock = selectionParam || 'red';
           this.blockedColors.add(colToBlock);
           p.bypassRoadblock = true;
-          this.log(`🛑 Roadblock placed! ${colToBlock.toUpperCase()} roads are BLOCKED for all opponents this round!`, 'alert');
+          p.score += 5;
+          p.money += 2;
+          this.log(`🛑 Roadblock placed! ${colToBlock.toUpperCase()} roads are BLOCKED for opponents this round, and ${p.name} earned +5 pts & +2 Currency!`, 'alert');
           break;
         }
         case 'STEAL_FROM_OPPONENT': {
           const targetOpponent = this.players.find((pl, idx) => idx === selectionParam || pl.id === selectionParam);
+          p.score += 3;
           if (targetOpponent) {
             if (targetOpponent.money >= 3) {
               targetOpponent.money -= 3;
               p.money += 3;
-              this.log(`💸 Road Tax Extortion! ${p.name} collected 3 Currency from ${targetOpponent.name}!`, 'bonus');
+              this.log(`💸 Road Tax Extortion! ${p.name} collected 3 Currency from ${targetOpponent.name} + 3 bonus pts!`, 'bonus');
             } else {
               const ptsStolen = Math.min(4, targetOpponent.score);
               targetOpponent.score -= ptsStolen;
               p.score += ptsStolen;
-              this.log(`💸 Road Tax Extortion! ${p.name} claimed ${ptsStolen} pts from ${targetOpponent.name}!`, 'bonus');
+              this.log(`💸 Road Tax Extortion! ${p.name} claimed ${ptsStolen} pts from ${targetOpponent.name} + 3 bonus pts!`, 'bonus');
             }
           }
           break;
         }
         case 'TAX_ALL_PLAYERS':
-          p.money += 3;
+          p.money += 4;
           this.players.forEach((other, idx) => {
             if (idx !== playerIndex && !other.hasFinished) {
               if (other.money >= 2) {
@@ -1176,30 +1194,30 @@
               }
             }
           });
-          this.log(`💰 ${p.name} collected +3 Currency from Citywide Congestion Tax!`, 'bonus');
+          this.log(`💰 ${p.name} collected +4 Currency from Citywide Congestion Tax!`, 'bonus');
           break;
         case 'FREE_EXTRA_STEP':
           p.freeNextRideBonus = true;
           p.bypassRoadblock = true;
-          p.score += 3;
-          this.log(`🏎️ VIP Free Transit Pass! ${p.name} gains +3 bonus pts, bypasses roadblocks, and rides for 0 Currency on this move!`, 'bonus');
+          p.score += 1;
+          this.log(`🏎️ VIP Free Transit Pass! ${p.name} gains +1 bonus pt, bypasses roadblocks, and rides for 0 Currency on this move!`, 'bonus');
           break;
         case 'GRANT_CURRENCY_9':
-          p.money += 6;
-          p.score += 3;
-          this.log(`💰 Municipal Transit Grant! +6 Currency and +3 pts credited to ${p.name} (Balance: ${p.money}).`, 'bonus');
+          p.money += 5;
+          p.score += 1;
+          this.log(`💰 Municipal Transit Grant! +5 Currency and +1 pt credited to ${p.name} (Balance: ${p.money}).`, 'bonus');
           break;
         case 'PENALIZE_LEADER': {
           // Find the non-finished player (other than current) with highest score
           const opponentsSorted = this.players.filter((other, idx) => idx !== playerIndex && !other.hasFinished).sort((a, b) => b.score - a.score);
-          p.score += 2;
+          p.score += 6;
           if (opponentsSorted.length > 0) {
             const leader = opponentsSorted[0];
             const penalty = Math.min(5, leader.score);
             leader.score -= penalty;
-            this.log(`👮 Police Inspection! Leader ${leader.name} fined ${penalty} pts, and ${p.name} earned +2 informant pts!`, 'alert');
+            this.log(`👮 Police Inspection! Leader ${leader.name} fined ${penalty} pts, and ${p.name} earned +6 informant pts!`, 'alert');
           } else {
-            this.log(`👮 Police Inspection! ${p.name} earned +2 informant pts.`, 'bonus');
+            this.log(`👮 Police Inspection! ${p.name} earned +6 informant pts.`, 'bonus');
           }
           break;
         }
@@ -1285,6 +1303,7 @@
         p.lightTrafficBonus = false;
         p.doublePointsBonus = false;
         p.freeNextRideBonus = false;
+        p.optionalCardPlayedThisTurn = false;
         p.runSpeedBonus = 0;
         p.bypassRoadblock = false;
       });
@@ -1378,49 +1397,73 @@
         mandatoryCards = p.hand.filter((c) => c.type === 'Play Right Away' || c.type === 'Play At Once');
       }
 
-      if (p.hand.length === 0) return acted;
+      if (p.hand.length === 0 || p.optionalCardPlayedThisTurn) return acted;
 
-      // 2. Strategic optional card timing
+      // 2. Strategic optional card timing (limit: 1 optional card per turn)
+      const currNode = this.engine.nodesMap.get(p.currentNodeId);
       for (const card of [...p.hand]) {
         if (card.effectType === 'FREE_VEHICLE') {
           const chosenPermit = p.vehicleTokens.has('car') ? 'bike' : 'car';
           execCard(card.instanceId, chosenPermit);
-          acted = true;
-        } else if (card.effectType === 'ADD_CURRENCY_6') {
-          if (p.money <= 8) {
+          return true;
+        }
+        if (card.effectType === 'FREE_EXTRA_STEP' && currNode && (currNode.hasCar || currNode.hasTrain || p.currentVehicle === 'car' || p.vehicleTokens.has('car') || p.money <= 5)) {
+          execCard(card.instanceId);
+          return true;
+        }
+        if (card.effectType === 'ADD_CURRENCY_6' && p.money <= 8) {
+          execCard(card.instanceId);
+          return true;
+        }
+        if (card.effectType === 'LIGHT_TRAFFIC_BUFF') {
+          const outRoads = this.engine.getConnectedEdges(p.currentNodeId).filter((e) => e.type === 'road');
+          const hasLightRoad = outRoads.some((e) => this.engine.trafficStatus[e.color] === 'light');
+          if (!hasLightRoad && (p.money >= 2 || p.freeNextRideBonus)) {
             execCard(card.instanceId);
-            acted = true;
+            return true;
           }
-        } else if (card.effectType === 'FREE_EXTRA_STEP') {
-          // VIP Free Transit Pass: use when we want a free expensive ride or when low on cash
-          if (p.money <= 6 || !p.freeNextRideBonus) {
-            execCard(card.instanceId);
-            acted = true;
-          }
-        } else if (card.effectType === 'STEAL_FROM_OPPONENT') {
+        }
+        if (card.effectType === 'DOUBLE_POINTS' && (p.money >= 2 || p.freeNextRideBonus)) {
+          execCard(card.instanceId);
+          return true;
+        }
+        if (card.effectType === 'STEAL_FROM_OPPONENT') {
           const opps = this.engine.players
             .map((pl, idx) => ({ pl, idx }))
             .filter(({ pl, idx }) => idx !== playerIndex && !pl.hasFinished)
-            .sort((a, b) => b.pl.score - a.pl.score);
+            .sort((a, b) => (b.pl.score + b.pl.money) - (a.pl.score + a.pl.money));
           if (opps.length > 0) {
             execCard(card.instanceId, opps[0].idx);
-            acted = true;
-          }
-        } else if (card.effectType === 'BLOCK_ROAD_COLOR') {
-          const lightCol = Object.keys(this.engine.trafficStatus).find((k) => this.engine.trafficStatus[k] === 'light') || 'green';
-          execCard(card.instanceId, lightCol);
-          acted = true;
-        } else if (card.effectType === 'LIGHT_TRAFFIC_BUFF') {
-          if (p.money >= 2 || p.freeNextRideBonus) {
-            execCard(card.instanceId);
-            acted = true;
-          }
-        } else if (card.effectType === 'DOUBLE_POINTS') {
-          if (p.money >= 3 || p.freeNextRideBonus) {
-            execCard(card.instanceId);
-            acted = true;
+            return true;
           }
         }
+        if (card.effectType === 'BLOCK_ROAD_COLOR') {
+          const colorCounts = { red: 0, green: 0, blue: 0 };
+          this.engine.players.forEach((opp, idx) => {
+            if (idx === playerIndex || opp.hasFinished) return;
+            const oppNode = this.engine.nodesMap.get(opp.currentNodeId);
+            this.engine.getConnectedEdges(opp.currentNodeId).forEach((e) => {
+              if (e.type !== 'road') return;
+              const nb = this.engine.nodesMap.get(this.engine.getAdjacentNodeId(e, opp.currentNodeId));
+              if (nb && oppNode && (nb.level ?? 0) > (oppNode.level ?? 0)) {
+                colorCounts[e.color] = (colorCounts[e.color] || 0) + (this.engine.trafficStatus[e.color] === 'light' ? 2 : 1);
+              }
+            });
+          });
+          const bestCol = Object.entries(colorCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'green';
+          execCard(card.instanceId, bestCol);
+          return true;
+        }
+      }
+
+      // Use remaining optional card when within 2 steps of STOP so value is never wasted
+      if (this.engine.calcDistance(p.currentNodeId, 'STOP') <= 2 && p.hand.length > 0) {
+        const fallback = p.hand[0];
+        let param = null;
+        if (fallback.effectType === 'BLOCK_ROAD_COLOR') param = 'green';
+        if (fallback.effectType === 'FREE_VEHICLE') param = p.vehicleTokens.has('car') ? 'bike' : 'car';
+        execCard(fallback.instanceId, param);
+        return true;
       }
       return acted;
     }
@@ -1495,16 +1538,16 @@
       const p = this.engine.players[playerIndex];
       const rankCard = (c) => {
         switch (c.effectType) {
-          case 'DOUBLE_POINTS': return 95;
-          case 'GRANT_CURRENCY_9': return 88;
-          case 'FREE_VEHICLE': return (p && p.vehicleTokens.has('car')) ? 45 : 85;
-          case 'FREE_EXTRA_STEP': return 84;
-          case 'LIGHT_TRAFFIC_BUFF': return 80;
-          case 'ADD_CURRENCY_6': return 76;
-          case 'STEAL_FROM_OPPONENT': return 72;
-          case 'BLOCK_ROAD_COLOR': return 68;
-          case 'PENALIZE_LEADER': return 64;
-          case 'TAX_ALL_PLAYERS': return 62;
+          case 'DOUBLE_POINTS': return 82;
+          case 'FREE_EXTRA_STEP': return 81;
+          case 'GRANT_CURRENCY_9': return 80;
+          case 'FREE_VEHICLE': return (p && p.vehicleTokens.has('car')) ? 55 : 80;
+          case 'ADD_CURRENCY_6': return 79;
+          case 'STEAL_FROM_OPPONENT': return 78;
+          case 'LIGHT_TRAFFIC_BUFF': return 77;
+          case 'TAX_ALL_PLAYERS': return 77;
+          case 'BLOCK_ROAD_COLOR': return 76;
+          case 'PENALIZE_LEADER': return 75;
           default: return 50;
         }
       };
@@ -3197,7 +3240,7 @@
         badge.className = 'phase-tag ability-phase';
       } else {
         let buffTags = [];
-        if (active.doublePointsBonus) buffTags.push('⚡ 2x Nitro');
+        if (active.doublePointsBonus) buffTags.push('⚡ +8 Nitro');
         if (active.lightTrafficBonus) buffTags.push('🟢 Light Traffic');
         if (active.freeNextRideBonus) buffTags.push('🆓 Free Ride');
         const buffStr = buffTags.length > 0 ? ` [${buffTags.join(', ')}]` : '';
@@ -3286,6 +3329,7 @@
 
           active.hand.forEach((card) => {
             const isMandatory = card.type === 'Play Right Away' || card.type === 'Play At Once';
+            const optionalLocked = !isMandatory && active.optionalCardPlayedThisTurn;
             const chip = document.createElement('div');
             chip.className = `hand-card-chip category-${card.category} ${isMandatory ? 'mandatory-card-chip' : ''}`;
             chip.innerHTML = `
@@ -3294,10 +3338,12 @@
                 <span class="hand-card-type ${isMandatory ? 'mandatory-tag' : ''}">${isMandatory ? '⚡ PLAY RIGHT AWAY' : card.type}</span>
               </div>
               <div class="hand-card-desc">${card.description}</div>
-              <button class="play-card-btn ${isMandatory ? 'btn-mandatory' : ''}">${isMandatory ? '⚡ Play Now (Required)' : '⚡ Play Card'}</button>
+              <button class="play-card-btn ${isMandatory ? 'btn-mandatory' : ''}" ${optionalLocked ? 'disabled style="opacity:0.55; cursor:not-allowed;"' : ''}>
+                ${isMandatory ? '⚡ Play Now (Required)' : (optionalLocked ? '✓ 1 Optional Card Used This Turn' : '⚡ Play Card')}
+              </button>
             `;
             const playBtn = chip.querySelector('.play-card-btn');
-            if (playBtn) {
+            if (playBtn && !optionalLocked) {
               playBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (this.isOpeningDraftActive || this.engine.awaitingCardSelection) return;
@@ -3451,8 +3497,8 @@
 
         case 'FREE_VEHICLE': {
           const options = [
-            { id: 'car', icon: '🚗', title: 'Call a Car Uber', desc: 'Hail a Car from any node (plus +2 Currency promo credit).' },
-            { id: 'bike', icon: '🏍️', title: 'Call a Bike Uber', desc: 'Hail a Bike from any node (plus +2 Currency promo credit).' }
+            { id: 'car', icon: '🚗', title: 'Call a Car Uber', desc: 'Hail a Car from any node (+4 Currency promo credit & +2 pts).' },
+            { id: 'bike', icon: '🏍️', title: 'Call a Bike Uber', desc: 'Hail a Bike from any node (+4 Currency promo credit & +2 pts).' }
           ];
           options.forEach((opt) => {
             const btn = document.createElement('button');
