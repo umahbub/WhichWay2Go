@@ -2454,7 +2454,30 @@
       window.K2GMultiplayer.onRoomStateChanged = (roomState) => this.renderLobbyState(roomState);
       window.K2GMultiplayer.onChatMessageReceived = (chat) => this.appendLobbyChat(chat);
       window.K2GMultiplayer.onConnectionStatusChanged = (status) => this.updateNetworkStatusPill(status);
+      window.K2GMultiplayer.onOnlineCountChanged = (summary) => this.updateOnlineCountPill(summary);
       window.K2GMultiplayer.onGameActionReceived = (actionType, actionData) => this.handleRemoteGameAction(actionType, actionData);
+      window.K2GMultiplayer.notifyOnlineCountChanged(true);
+    }
+
+    updateOnlineCountPill(summary) {
+      const total = Math.max(1, summary?.total || 1);
+      const inRooms = summary?.inRooms || 0;
+      const label = total === 1 ? '1 Player Online' : `${total} Players Online`;
+      const compactLabel = `${total} Online`;
+      const tooltip = inRooms > 0
+        ? `${total} live player${total === 1 ? '' : 's'} currently on the site (${inRooms} in online room${inRooms === 1 ? '' : 's'})`
+        : `${total} live player${total === 1 ? '' : 's'} currently on the site`;
+
+      const homePill = document.getElementById('onlineCountPill');
+      if (homePill) {
+        homePill.innerText = `👥 ${label}`;
+        homePill.title = tooltip;
+      }
+      const headerPill = document.getElementById('headerOnlineCountPill');
+      if (headerPill) {
+        headerPill.innerText = `👥 ${compactLabel}`;
+        headerPill.title = tooltip;
+      }
     }
 
     updateNetworkStatusPill(status) {

@@ -21,6 +21,11 @@
       this.roomState = null;
       this.heartbeatTimer = null;
       this.openRooms = new Map(); // roomId -> { roomId, hostName, maxPlayers, players, status, updatedAt }
+      this.onlinePeers = new Map(); // clientId -> { clientId, inRoom, updatedAt }
+      this.onlinePeers.set(this.clientId, { clientId: this.clientId, inRoom: false, updatedAt: Date.now() });
+      this.presenceTimer = null;
+      this.lastHelloReplyAt = 0;
+      this.lastOnlineSummaryKey = '';
       this.processedMsgIds = new Set();
       this.outActionSeq = 0;
       this.roomSyncVersion = 0;
@@ -33,12 +38,15 @@
       this.onGameActionReceived = null;
       this.onChatMessageReceived = null;
       this.onConnectionStatusChanged = null;
+      this.onOnlineCountChanged = null;
 
       this.localLobbyChannel = null;
+      this.localPresenceChannel = null;
       this.localRoomChannel = null;
 
       this.initLocalChannels();
       this.connectBroker();
+      this.startPresenceLoop();
       this.startRoomCleaner();
     }
 
@@ -48,6 +56,10 @@
           this.localLobbyChannel = new BroadcastChannel('k2g_lobby_broadcast');
           this.localLobbyChannel.onmessage = (e) => {
             if (e.data) this.handleLobbyMessage(e.data);
+          };
+          this.localPresenceChannel = new BroadcastChannel('k2g_presence_broadcast');
+          this.localPresenceChannel.onmessage = (e) => {
+            if (e.data) this.handlePresenceMessage(e.data);
           };
         } catch (err) {
           console.warn('[Multiplayer] BroadcastChannel not supported:', err);
@@ -78,16 +90,18 @@
           console.log('[Multiplayer] Connected to WebSocket broker successfully!');
           if (this.onConnectionStatusChanged) this.onConnectionStatusChanged('online');
           
-          // Subscribe to public lobby announcements
+          // Subscribe to public lobby & live online presence topics
           this.mqttClient.subscribe('k2g/v1/lobby/discovery', { qos: 0 });
+          this.mqttClient.subscribe('k2g/v1/presence', { qos: 0 });
           
           // If already in a room, resubscribe with QoS 1 for reliable game actions
           if (this.currentRoomId) {
             this.mqttClient.subscribe(`k2g/v1/room/${this.currentRoomId}`, { qos: 1 });
           }
 
-          // Request discovery ping
+          // Request discovery ping & announce live presence
           this.publishLobbyPing();
+          this.publishPresence('PRESENCE_HELLO');
         });
 
         this.mqttClient.on('message', (topic, message) => {
@@ -95,6 +109,8 @@
             const data = JSON.parse(message.toString());
             if (topic === 'k2g/v1/lobby/discovery') {
               this.handleLobbyMessage(data);
+            } else if (topic === 'k2g/v1/presence') {
+              this.handlePresenceMessage(data);
             } else if (this.currentRoomId && topic === `k2g/v1/room/${this.currentRoomId}`) {
               this.handleRoomMessage(data);
             }
@@ -168,18 +184,126 @@
       }
     }
 
+    // ==========================================
+    // LIVE ONLINE PRESENCE COUNTER
+    // ==========================================
+    startPresenceLoop() {
+      // Announce on local BroadcastChannel right away (helps multi-tab testing even offline)
+      this.publishPresence('PRESENCE_HELLO');
+
+      if (this.presenceTimer) clearInterval(this.presenceTimer);
+      this.presenceTimer = setInterval(() => {
+        this.publishPresence('PRESENCE_BEAT');
+      }, 10000);
+
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        const sendLeave = () => this.publishPresence('PRESENCE_LEAVE');
+        window.addEventListener('beforeunload', sendLeave);
+        window.addEventListener('pagehide', sendLeave);
+      }
+    }
+
+    publishPresence(type = 'PRESENCE_BEAT') {
+      const inRoom = Boolean(this.currentRoomId);
+      if (type !== 'PRESENCE_LEAVE') {
+        this.onlinePeers.set(this.clientId, {
+          clientId: this.clientId,
+          inRoom: inRoom,
+          updatedAt: Date.now()
+        });
+      }
+      const payload = {
+        type: type,
+        clientId: this.clientId,
+        inRoom: inRoom,
+        time: Date.now()
+      };
+      const str = JSON.stringify(payload);
+      if (this.mqttClient && this.mqttClient.connected) {
+        this.mqttClient.publish('k2g/v1/presence', str, { qos: 0 });
+      }
+      if (this.localPresenceChannel) {
+        try {
+          this.localPresenceChannel.postMessage(payload);
+        } catch (_) {}
+      }
+      if (type !== 'PRESENCE_LEAVE') {
+        this.notifyOnlineCountChanged();
+      }
+    }
+
+    handlePresenceMessage(data) {
+      if (!data || !data.type || !data.clientId || data.clientId === this.clientId) return;
+
+      if (data.type === 'PRESENCE_LEAVE') {
+        if (this.onlinePeers.delete(data.clientId)) {
+          this.notifyOnlineCountChanged();
+        }
+        return;
+      }
+
+      if (data.type === 'PRESENCE_HELLO' || data.type === 'PRESENCE_BEAT') {
+        this.onlinePeers.set(data.clientId, {
+          clientId: data.clientId,
+          inRoom: Boolean(data.inRoom),
+          updatedAt: Date.now()
+        });
+        this.notifyOnlineCountChanged();
+
+        // Reply to newly arrived peers with a small jitter so they get an accurate count within ~0.5s
+        if (data.type === 'PRESENCE_HELLO') {
+          const now = Date.now();
+          if (now - this.lastHelloReplyAt > 1500) {
+            this.lastHelloReplyAt = now;
+            const jitterMs = 100 + Math.floor(Math.random() * 450);
+            setTimeout(() => this.publishPresence('PRESENCE_BEAT'), jitterMs);
+          }
+        }
+      }
+    }
+
+    getOnlineSummary() {
+      let inRooms = 0;
+      for (const peer of this.onlinePeers.values()) {
+        if (peer.inRoom) inRooms++;
+      }
+      return {
+        total: Math.max(1, this.onlinePeers.size),
+        inRooms: inRooms
+      };
+    }
+
+    notifyOnlineCountChanged(force = false) {
+      const summary = this.getOnlineSummary();
+      const key = `${summary.total}_${summary.inRooms}`;
+      if (!force && key === this.lastOnlineSummaryKey) return;
+      this.lastOnlineSummaryKey = key;
+      if (this.onOnlineCountChanged) {
+        this.onOnlineCountChanged(summary);
+      }
+    }
+
     startRoomCleaner() {
-      // Periodically purge stale rooms older than 10 seconds
+      // Periodically purge stale rooms (>10s) and expired online presence peers (>25s)
       setInterval(() => {
         const now = Date.now();
-        let changed = false;
+        let roomsChanged = false;
         for (const [roomId, room] of this.openRooms.entries()) {
           if (now - room.updatedAt > 10000) {
             this.openRooms.delete(roomId);
-            changed = true;
+            roomsChanged = true;
           }
         }
-        if (changed) this.notifyOpenRoomsChanged();
+        if (roomsChanged) this.notifyOpenRoomsChanged();
+
+        let peersChanged = false;
+        for (const [cid, peer] of this.onlinePeers.entries()) {
+          if (cid !== this.clientId && now - peer.updatedAt > 25000) {
+            this.onlinePeers.delete(cid);
+            peersChanged = true;
+          }
+        }
+        if (peersChanged) this.notifyOnlineCountChanged();
       }, 3000);
     }
 
@@ -222,6 +346,7 @@
 
       this.initRoomNetworking(roomId);
       this.broadcastRoomHeartbeat();
+      this.publishPresence('PRESENCE_BEAT');
 
       // Start periodic heartbeat
       if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
@@ -273,6 +398,7 @@
         time: Date.now()
       };
       this.sendToRoom(joinMsg);
+      this.publishPresence('PRESENCE_BEAT');
 
       if (this.onRoomStateChanged) this.onRoomStateChanged(this.roomState);
       return cleanedId;
@@ -305,6 +431,7 @@
       this.currentRoomId = null;
       this.isHost = false;
       this.roomState = null;
+      this.publishPresence('PRESENCE_BEAT');
       if (this.onRoomStateChanged) this.onRoomStateChanged(null);
     }
 
