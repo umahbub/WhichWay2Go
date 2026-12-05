@@ -10,7 +10,8 @@
     gtag('config', 'GT-WKGRLDCH');
   </script>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
   <title>Which Way to Go! (K2G Online) - Dhaka Transit Board Game</title>
   <link rel="stylesheet" href="css/style.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚦</text></svg>">
@@ -218,7 +219,7 @@
           <div class="rules-step">
             <span class="step-num">4</span>
             <strong>Fair Final Round</strong>
-            <span>When a player hits STOP (+12 pts 1st / +6 pts 2nd), the round finishes! Leftover money = +1 pt/unit; un-finished lose 6 pts/stop.</span>
+            <span>Every player who reaches STOP in the final round earns +12 pts! Leftover money = +1 pt/unit; unfinished lose 5 pts per stop away.</span>
           </div>
         </div>
       </div>
@@ -243,8 +244,8 @@
     </div>
   </div>
 
-  <!-- Main Game Workspace (Dual Sidebar Layout) -->
-  <div class="app-container">
+  <!-- Main Game Workspace (Dual Sidebar Layout on Desktop, Tabbed App Layout on Mobile) -->
+  <div class="app-container mobile-tab-board" id="appContainer">
 
     <!-- Left HUD Panel: Traffic Card, Action Log -->
     <aside class="hud-panel hud-panel-left">
@@ -292,8 +293,10 @@
 
       <!-- Viewport Controls -->
       <div class="canvas-controls">
+        <button class="control-btn zoom-btn" id="zoomInBtn" title="Zoom In">➕</button>
+        <button class="control-btn zoom-btn" id="zoomOutBtn" title="Zoom Out">➖</button>
         <button class="control-btn" id="toggleLegendBtn" title="Toggle Legend Overlay">🗺️ Legend</button>
-        <button class="control-btn" id="toggleSpeedChartBtn" title="Toggle Speed & Cost Chart">⚡ Speed & Cost</button>
+        <button class="control-btn" id="toggleSpeedChartBtn" title="Toggle Speed & Cost Chart">⚡ Speed &amp; Cost</button>
         <button class="control-btn active-toggle" id="toggleNodeInfoBtn" title="Show or Hide Node Information Box">ℹ️ Node Info</button>
         <button class="control-btn" id="findActivePlayerBtn" title="Center on Active Player Location">📍 Find My Token</button>
         <button class="control-btn" id="resetZoomBtn" title="Reset View & Center Board">🎯 Center Board</button>
@@ -541,6 +544,36 @@
     </aside>
   </div>
 
+  <!-- Mobile Quick-Status Strip & Bottom Navigation Tabs (Visible only on mobile <= 850px) -->
+  <div class="mobile-quick-bar" id="mobileQuickBar">
+    <div class="mq-player">
+      <span class="mq-dot" id="mqPlayerDot"></span>
+      <strong id="mqPlayerName">Player 1</strong>
+    </div>
+    <div class="mq-stats">
+      <span id="mqScore">🏆 0</span>
+      <span id="mqMoney">💰 12</span>
+      <span id="mqTraffic" class="mq-traffic-summary" title="Current Traffic: Heavy / Med / Light">🚦 All Med</span>
+    </div>
+    <button class="mq-cards-btn" id="mqCardsJumpBtn" title="View & Play Ability Cards">🎴 0</button>
+  </div>
+
+  <nav class="mobile-tab-bar" id="mobileTabBar" aria-label="Game Panels">
+    <button class="mobile-tab-btn active" data-mobile-tab="board" id="mobileTabBoardBtn">
+      <span class="mtab-icon">🗺️</span>
+      <span class="mtab-label">Map</span>
+    </button>
+    <button class="mobile-tab-btn" data-mobile-tab="turn" id="mobileTabTurnBtn">
+      <span class="mtab-icon">🎴</span>
+      <span class="mtab-label">Turn &amp; Cards</span>
+      <span class="mtab-badge hidden" id="mobileTabCardsBadge">0</span>
+    </button>
+    <button class="mobile-tab-btn" data-mobile-tab="traffic" id="mobileTabTrafficBtn">
+      <span class="mtab-icon">🚦</span>
+      <span class="mtab-label">Traffic &amp; Log</span>
+    </button>
+  </nav>
+
   <!-- MODALS -->
 
   <!-- 1. New Game / Setup Modal -->
@@ -630,19 +663,21 @@
       <p style="font-size: 13px; color: var(--text-muted);">
         The race to Keraniganj STOP has completed! Here are the final scores after all bonuses and distance penalties:
       </p>
-      <table class="leaderboard-table">
-        <thead>
-          <tr>
-            <th>Rank</th>
-            <th>Player</th>
-            <th>Total Score</th>
-            <th>Finish Bonus</th>
-            <th>Money</th>
-            <th>Distance Penalty</th>
-          </tr>
-        </thead>
-        <tbody id="leaderboardBody"></tbody>
-      </table>
+      <div class="rules-table-wrap">
+        <table class="leaderboard-table">
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Player</th>
+              <th>Total Score</th>
+              <th>Finish Bonus</th>
+              <th>Money</th>
+              <th>Distance Penalty</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboardBody"></tbody>
+        </table>
+      </div>
       <button class="btn-primary" onclick="location.reload()" style="width: 100%; padding: 12px; margin-top: 20px; font-size: 14px; border-radius: 8px; cursor: pointer;">
         Play Again 🔄
       </button>

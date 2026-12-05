@@ -1582,10 +1582,22 @@
     }
 
     initEvents() {
+      this.hasFittedOnce = false;
+      this.lastTouchAt = 0;
+      this.touchMode = null; // 'pan' | 'pinch' | null
+      this.touchMoved = false;
+      this.touchStartX = 0;
+      this.touchStartY = 0;
+      this.pinchStartDist = 0;
+      this.pinchStartScale = 1;
+      this.pinchWorldMidX = 0;
+      this.pinchWorldMidY = 0;
+
       window.addEventListener('resize', () => this.resize());
       this.resize();
 
       this.canvas.addEventListener('mousedown', (e) => {
+        if (Date.now() - this.lastTouchAt < 500) return;
         const pos = this.screenToWorld(e.clientX, e.clientY);
         const clicked = this.findNodeAt(pos.x, pos.y);
         if (clicked && this.onNodeClick) {
@@ -1598,6 +1610,7 @@
       });
 
       window.addEventListener('mousemove', (e) => {
+        if (Date.now() - this.lastTouchAt < 500) return;
         if (this.isDragging) {
           this.panX = e.clientX - this.dragStartX;
           this.panY = e.clientY - this.dragStartY;
@@ -1624,6 +1637,119 @@
         this.scale = newScale;
         this.render();
       }, { passive: false });
+
+      // Full Mobile Touch Support: 1-finger Pan, 2-finger Pinch-to-Zoom, & Forgiving Node Tap
+      this.canvas.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length === 0) return;
+        e.preventDefault();
+        this.lastTouchAt = Date.now();
+
+        if (e.touches.length === 1) {
+          const t = e.touches[0];
+          this.touchMode = 'pan';
+          this.touchMoved = false;
+          this.touchStartX = t.clientX;
+          this.touchStartY = t.clientY;
+          this.dragStartX = t.clientX - this.panX;
+          this.dragStartY = t.clientY - this.panY;
+        } else if (e.touches.length >= 2) {
+          const t1 = e.touches[0];
+          const t2 = e.touches[1];
+          const rect = this.canvas.getBoundingClientRect();
+          const midX = ((t1.clientX + t2.clientX) / 2) - rect.left;
+          const midY = ((t1.clientY + t2.clientY) / 2) - rect.top;
+          this.touchMode = 'pinch';
+          this.touchMoved = true;
+          this.pinchStartDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
+          this.pinchStartScale = this.scale;
+          this.pinchWorldMidX = (midX - this.panX) / this.scale;
+          this.pinchWorldMidY = (midY - this.panY) / this.scale;
+        }
+      }, { passive: false });
+
+      this.canvas.addEventListener('touchmove', (e) => {
+        if (!e.touches || e.touches.length === 0) return;
+        e.preventDefault();
+        this.lastTouchAt = Date.now();
+
+        if (e.touches.length === 1 && this.touchMode === 'pan') {
+          const t = e.touches[0];
+          const movedDist = Math.hypot(t.clientX - this.touchStartX, t.clientY - this.touchStartY);
+          if (movedDist > 8) {
+            this.touchMoved = true;
+          }
+          if (this.touchMoved) {
+            this.panX = t.clientX - this.dragStartX;
+            this.panY = t.clientY - this.dragStartY;
+            this.render();
+          }
+        } else if (e.touches.length >= 2) {
+          const t1 = e.touches[0];
+          const t2 = e.touches[1];
+          const rect = this.canvas.getBoundingClientRect();
+          const midX = ((t1.clientX + t2.clientX) / 2) - rect.left;
+          const midY = ((t1.clientY + t2.clientY) / 2) - rect.top;
+          const currDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
+
+          if (this.touchMode !== 'pinch') {
+            this.touchMode = 'pinch';
+            this.touchMoved = true;
+            this.pinchStartDist = currDist;
+            this.pinchStartScale = this.scale;
+            this.pinchWorldMidX = (midX - this.panX) / this.scale;
+            this.pinchWorldMidY = (midY - this.panY) / this.scale;
+            return;
+          }
+
+          const newScale = Math.max(0.15, Math.min(4.5, this.pinchStartScale * (currDist / this.pinchStartDist)));
+          this.scale = newScale;
+          this.panX = midX - this.pinchWorldMidX * newScale;
+          this.panY = midY - this.pinchWorldMidY * newScale;
+          this.render();
+        }
+      }, { passive: false });
+
+      this.canvas.addEventListener('touchend', (e) => {
+        this.lastTouchAt = Date.now();
+        if (this.touchMode === 'pan' && !this.touchMoved && e.changedTouches && e.changedTouches.length > 0) {
+          const t = e.changedTouches[0];
+          const pos = this.screenToWorld(t.clientX, t.clientY);
+          // Generous tap radius on touchscreens (scales gracefully when zoomed out)
+          const tapRadius = Math.min(72, Math.max(46, 36 / Math.max(0.25, this.scale)));
+          const tapped = this.findNodeAt(pos.x, pos.y, tapRadius);
+          if (this.onNodeHover) this.onNodeHover(tapped);
+          if (tapped && this.onNodeClick) {
+            this.onNodeClick(tapped);
+          }
+        }
+        if (!e.touches || e.touches.length === 0) {
+          this.touchMode = null;
+          this.touchMoved = false;
+        } else if (e.touches.length === 1) {
+          // Smoothly transition from 2-finger pinch back to 1-finger pan without jumping
+          const t = e.touches[0];
+          this.touchMode = 'pan';
+          this.touchMoved = true;
+          this.dragStartX = t.clientX - this.panX;
+          this.dragStartY = t.clientY - this.panY;
+        }
+      }, { passive: false });
+
+      this.canvas.addEventListener('touchcancel', () => {
+        this.touchMode = null;
+        this.touchMoved = false;
+      });
+    }
+
+    zoomBy(factor) {
+      if (!this.canvas.width || !this.canvas.height) return;
+      const cx = this.canvas.width / 2;
+      const cy = this.canvas.height / 2;
+      const newScale = Math.max(0.15, Math.min(4.5, this.scale * factor));
+      this.panX = cx - (cx - this.panX) * (newScale / this.scale);
+      this.panY = cy - (cy - this.panY) * (newScale / this.scale);
+      this.scale = newScale;
+      this.render();
     }
 
     syncBoardDimensions() {
@@ -1633,17 +1759,26 @@
 
     resize() {
       const rect = this.canvas.parentElement.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      const prevW = this.canvas.width;
+      const prevH = this.canvas.height;
       this.canvas.width = rect.width;
       this.canvas.height = rect.height;
-      this.fitBoardToView();
+      if (!this.hasFittedOnce || prevW < 10 || prevH < 10 || Math.abs(rect.width - prevW) > 140) {
+        this.fitBoardToView();
+      } else {
+        this.render();
+      }
     }
 
     fitBoardToView() {
       this.syncBoardDimensions();
+      if (!this.canvas.width || !this.canvas.height) return;
       const s = Math.min(this.canvas.width / this.boardWidth, this.canvas.height / this.boardHeight) * 0.95;
       this.scale = s;
       this.panX = (this.canvas.width - this.boardWidth * s) / 2;
       this.panY = (this.canvas.height - this.boardHeight * s) / 2;
+      this.hasFittedOnce = true;
       this.render();
     }
 
@@ -2244,20 +2379,49 @@
       const turnBar = document.getElementById('turnOrderBar');
       const appContainer = document.querySelector('.app-container');
       const resumeBtn = document.getElementById('homeResumeGameBtn');
+      const mobileQuickBar = document.getElementById('mobileQuickBar');
+      const mobileTabBar = document.getElementById('mobileTabBar');
 
       if (show) {
         if (homeEl) homeEl.classList.remove('hidden');
         if (turnBar) turnBar.style.display = 'none';
         if (appContainer) appContainer.style.display = 'none';
+        if (mobileQuickBar) mobileQuickBar.classList.add('home-hidden');
+        if (mobileTabBar) mobileTabBar.classList.add('home-hidden');
         if (resumeBtn) resumeBtn.style.display = this.gameInProgress ? 'inline-block' : 'none';
       } else {
         if (homeEl) homeEl.classList.add('hidden');
         if (turnBar) turnBar.style.display = 'flex';
         if (appContainer) appContainer.style.display = 'flex';
+        if (mobileQuickBar) mobileQuickBar.classList.remove('home-hidden');
+        if (mobileTabBar) mobileTabBar.classList.remove('home-hidden');
         setTimeout(() => {
           this.renderer.resize();
           this.renderer.fitBoardToView();
         }, 50);
+      }
+    }
+
+    setMobileTab(tabName = 'board') {
+      const appContainer = document.getElementById('appContainer') || document.querySelector('.app-container');
+      if (appContainer) {
+        appContainer.classList.remove('mobile-tab-board', 'mobile-tab-turn', 'mobile-tab-traffic');
+        appContainer.classList.add(`mobile-tab-${tabName}`);
+      }
+      const tabBar = document.getElementById('mobileTabBar');
+      if (tabBar) {
+        tabBar.querySelectorAll('.mobile-tab-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.mobileTab === tabName);
+        });
+      }
+      const quickBar = document.getElementById('mobileQuickBar');
+      if (quickBar) {
+        quickBar.classList.toggle('tab-hidden', tabName !== 'board');
+      }
+      if (tabName === 'board') {
+        setTimeout(() => {
+          this.renderer.resize();
+        }, 40);
       }
     }
 
@@ -2836,9 +3000,19 @@
 
       document.getElementById('soundToggleBtn').addEventListener('click', () => {
         const muted = audio.toggleMute();
-        document.getElementById('soundToggleBtn').innerText = muted ? '🔇 Sound: Off' : '🔊 Sound: On';
+        const sBtn = document.getElementById('soundToggleBtn');
+        sBtn.innerText = muted ? '🔇 Sound: Off' : '🔊 Sound: On';
+        sBtn.classList.toggle('muted', muted);
       });
 
+      const zoomInBtn = document.getElementById('zoomInBtn');
+      if (zoomInBtn) {
+        zoomInBtn.addEventListener('click', () => this.renderer.zoomBy(1.25));
+      }
+      const zoomOutBtn = document.getElementById('zoomOutBtn');
+      if (zoomOutBtn) {
+        zoomOutBtn.addEventListener('click', () => this.renderer.zoomBy(0.8));
+      }
       document.getElementById('resetZoomBtn').addEventListener('click', () => this.renderer.fitBoardToView());
       const findBtn = document.getElementById('findActivePlayerBtn');
       if (findBtn) {
@@ -2907,7 +3081,25 @@
           syncNodeInfoBtnState();
         });
       }
+      // On mobile screens, collapse Node Info box by default so the full map is unobstructed
+      if (nodeInfoBox && typeof window !== 'undefined' && window.innerWidth <= 850) {
+        nodeInfoBox.classList.add('collapsed');
+      }
       syncNodeInfoBtnState();
+
+      // Mobile Bottom Navigation Tab Switching & Quick-Bar Shortcut
+      const mobileTabBar = document.getElementById('mobileTabBar');
+      if (mobileTabBar) {
+        mobileTabBar.querySelectorAll('.mobile-tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.setMobileTab(btn.dataset.mobileTab || 'board');
+          });
+        });
+      }
+      const mqCardsJumpBtn = document.getElementById('mqCardsJumpBtn');
+      if (mqCardsJumpBtn) {
+        mqCardsJumpBtn.addEventListener('click', () => this.setMobileTab('turn'));
+      }
     }
 
     showSetupModal() {
@@ -3424,10 +3616,52 @@
           </div>
         `;
         item.addEventListener('click', () => {
-          this.renderer.centerOnNode(p.currentNodeId, idx);
+          if (typeof window !== 'undefined' && window.innerWidth <= 850) {
+            this.setMobileTab('board');
+            setTimeout(() => this.renderer.centerOnNode(p.currentNodeId, idx), 60);
+          } else {
+            this.renderer.centerOnNode(p.currentNodeId, idx);
+          }
         });
         pList.appendChild(item);
       });
+
+      // Update Mobile Quick-Status Strip & Tab Badge (for mobile screens <= 850px)
+      const mqDot = document.getElementById('mqPlayerDot');
+      const mqName = document.getElementById('mqPlayerName');
+      const mqScore = document.getElementById('mqScore');
+      const mqMoney = document.getElementById('mqMoney');
+      const mqTraffic = document.getElementById('mqTraffic');
+      const mqCardsBtn = document.getElementById('mqCardsJumpBtn');
+      const mobileCardsBadge = document.getElementById('mobileTabCardsBadge');
+
+      if (mqDot) mqDot.style.backgroundColor = active.color.hex;
+      if (mqName) mqName.innerText = active.name.length > 10 ? active.name.slice(0, 9) + '…' : active.name;
+      if (mqScore) mqScore.innerText = `🏆 ${active.score}`;
+      if (mqMoney) mqMoney.innerText = `💰 ${active.money}`;
+      if (mqTraffic) {
+        if (this.engine.diceRoll) {
+          const row = TRAFFIC_STATUS_ROWS.find((r) => r.roll === this.engine.diceRoll);
+          const sym = { red: '🔴', green: '🟢', blue: '🔵' };
+          mqTraffic.innerText = row ? `H:${sym[row.heavy]} L:${sym[row.light]}` : `🎲 ${this.engine.diceRoll}`;
+        } else {
+          mqTraffic.innerText = '🚦 Med';
+        }
+      }
+      const localHasMandatory = !hideHandForPrivacy && hasMandatory;
+      if (mqCardsBtn) {
+        mqCardsBtn.innerText = localHasMandatory ? `⚠️ ${active.hand.length}` : `🎴 ${active.hand.length}`;
+        mqCardsBtn.classList.toggle('mandatory-alert', localHasMandatory);
+      }
+      if (mobileCardsBadge) {
+        if (active.hand.length > 0 && !hideHandForPrivacy) {
+          mobileCardsBadge.innerText = localHasMandatory ? '!' : String(active.hand.length);
+          mobileCardsBadge.classList.remove('hidden');
+          mobileCardsBadge.classList.toggle('mandatory', localHasMandatory);
+        } else {
+          mobileCardsBadge.classList.add('hidden');
+        }
+      }
 
       if (
         this.engine.phase !== 'GAME_OVER' &&
